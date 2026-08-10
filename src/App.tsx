@@ -1,5 +1,5 @@
 import { useAuth0 } from '@auth0/auth0-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import { ViewAsProvider, useViewAs } from './contexts/ViewAs'
 import { setAuthToken, getMyProfile, getStatus, getDepartments, getDashboardStats, getMyAlerts, markAlertRead, markAllAlertsRead, getMyTalentPosition, getMyPip, acknowledgePip, getPrivacyStatus } from './api/client'
 import { PrivacyAcknowledgementModal } from './components/PrivacyAcknowledgementModal'
@@ -38,6 +38,9 @@ import PipCheckins from './pages/PipCheckins'
 import ErrorBoundary from './components/ErrorBoundary'
 import { ToastProvider, useToast } from './contexts/ToastContext'
 import { bandForScore, colorForScore } from './utils/bands'
+import Rail from './components/shell/Rail'
+import Topbar from './components/shell/Topbar'
+import CommandPalette from './components/shell/CommandPalette'
 
 
 
@@ -113,8 +116,9 @@ function Dashboard() {
   const [talentPosition, setTalentPosition] = useState<any>(null)
   const [alerts, setAlerts] = useState<any[]>([])
   const [unreadCount, setUnreadCount] = useState(0)
-  const [showAlerts, setShowAlerts] = useState(false)
-  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({})
+  const [railPinned, setRailPinned] = useState(false)
+  const [railHover, setRailHover] = useState(false)
+  const [paletteOpen, setPaletteOpen] = useState(false)
   const [myPip, setMyPip] = useState<any>(null)
   const [pipAckResponse, setPipAckResponse] = useState('')
   const [pipAckLoading, setPipAckLoading] = useState(false)
@@ -126,9 +130,10 @@ function Dashboard() {
     acknowledgement_text: string
   } | null>(null)
 
-  function toggleSection(section: string) {
-    setCollapsedSections(prev => ({ ...prev, [section]: !prev[section] }))
-  }
+  // Single navigation indirection — the react-router seam (Phase 1). The shell and
+  // every screen call navigate(key); today it wraps setActiveNav, later it becomes a
+  // router push by changing ONLY this function. Nothing calls setActiveNav directly.
+  const navigate = useCallback((key: string) => setActiveNav(key), [])
 
   useEffect(() => {
     async function loadData() {
@@ -182,8 +187,6 @@ function Dashboard() {
     )
   }
 
-  const isAdmin = profile?.role === 'hr_admin' || profile?.role === 'executive'
-
   const role = profile?.role || 'individual_contributor'
   const isLeadership = ['super_admin','hr_admin','executive','leadership'].includes(role)
   const isManager = ['super_admin','hr_admin','executive','leadership','manager','team_lead'].includes(role)
@@ -236,11 +239,11 @@ function Dashboard() {
   }
 
   return (
-    <div className="k-shell">
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>
 
       {/* A4c / D87: persistent read-only view-as banner */}
       {isViewAs && (
-        <div style={{ background: '#92400e', color: '#fff', padding: '8px 16px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '16px', fontSize: '13px', fontWeight: 700, position: 'sticky', top: 0, zIndex: 1000 }}>
+        <div style={{ background: '#92400e', color: '#fff', padding: '8px 16px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '16px', fontSize: '13px', fontWeight: 700, zIndex: 1000 }}>
           <span>Viewing as <strong>{targetName || 'another user'}</strong> &middot; read-only</span>
           <button className="k-btn k-btn-secondary" style={{ fontSize: '12px', padding: '4px 12px' }} onClick={() => { exitViewAs() }}>
             Exit view-as
@@ -248,153 +251,41 @@ function Dashboard() {
         </div>
       )}
 
-      {/* Topbar */}
-      <header className="k-topbar">
-        <button type="button" onClick={() => setActiveNav('home')} aria-label="Go to dashboard home" style={{ background: 'none', border: 'none', display: 'flex', alignItems: 'center', cursor: 'pointer' }}>
-          <img
-            src="/Kinalys Logo White transparent.png"
-            alt="Kinalys"
-            style={{ height: '28px', width: 'auto' }}
-          />
-        </button>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-          {profile?.tenant && <span style={{ fontSize: '12px', color: 'var(--k-text-topbar)', opacity: 0.7, background: 'rgba(255,255,255,0.1)', padding: '3px 12px', borderRadius: '20px' }}>{profile.tenant.name}</span>}
-          <span style={{ fontSize: '12px', color: 'var(--k-text-topbar)', opacity: 0.7 }}>{user?.email}</span>
-          <button className="k-btn k-btn-ghost" onClick={() => logout({ logoutParams: { returnTo: window.location.origin } })} style={{ fontSize: '12px', padding: '6px 14px', color: 'var(--k-text-topbar)', borderColor: 'rgba(255,255,255,0.2)' }}>Sign out</button>
-        </div>
-      </header>
+      {/* New shell (Phase 1): collapsing role-adaptive rail + ⌘K palette + slim
+          dark topbar. railopen = pinned OR hovered → expands the rail 68px→240px. */}
+      <div className={`ks-shell v2 ${railPinned || railHover ? 'railopen' : ''}`} style={{ flex: 1, minHeight: 0, height: 'auto' }}>
+        <Topbar
+          tenantName={profile?.tenant?.name}
+          userEmail={user?.email}
+          userName={profile?.fullName || user?.name || undefined}
+          onCmdK={() => setPaletteOpen(true)}
+          onHome={() => navigate('home')}
+          onSignOut={() => logout({ logoutParams: { returnTo: window.location.origin } })}
+          alerts={alerts}
+          unreadCount={unreadCount}
+          onMarkRead={async (id) => { await markAlertRead(id); setAlerts(prev => prev.map((a: any) => a.id === id ? { ...a, is_read: true } : a)); setUnreadCount(prev => Math.max(0, prev - 1)) }}
+          onMarkAllRead={async () => { await markAllAlertsRead(); setAlerts(prev => prev.map((a: any) => ({ ...a, is_read: true }))); setUnreadCount(0) }}
+        />
 
-      {/* Sidebar */}
-      <nav className="k-sidebar" aria-label="Main navigation">
-{/* Dashboard */}
-        <div className="k-sidebar-section" style={{ marginBottom: '4px' }}>
-          <button type="button" className={`k-nav-item ${activeNav === 'home' ? 'active' : ''}`} onClick={() => setActiveNav('home')}>
-            🏠 Dashboard
-          </button>
-        </div>
-
-        {/* Learning */}
-        <div className="k-sidebar-section">
-          <button
-            type="button"
-            className="k-sidebar-label"
-            onClick={() => toggleSection('learning')}
-            aria-expanded={!collapsedSections['learning']}
-            style={{ cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', userSelect: 'none' }}
-          >
-            Learning <span style={{ fontSize: '10px' }}>{collapsedSections['learning'] ? '▶' : '▼'}</span>
-          </button>
-          {!collapsedSections['learning'] && <>
-            {canSee('learning') && <button type="button" className={`k-nav-item ${activeNav === 'learning' ? 'active' : ''}`} onClick={() => setActiveNav('learning')}>My Learning</button>}
-            {canSee('catalog') && <button type="button" className={`k-nav-item ${activeNav === 'catalog' ? 'active' : ''}`} onClick={() => setActiveNav('catalog')}>Course Catalog</button>}
-            {canSee('certs') && <button type="button" className={`k-nav-item ${activeNav === 'certs' ? 'active' : ''}`} onClick={() => setActiveNav('certs')}>Certifications</button>}
-                      </>}
-        </div>
-
-        {/* Performance */}
-        <div className="k-sidebar-section" style={{ marginTop: '4px' }}>
-          <button
-            type="button"
-            className="k-sidebar-label"
-            onClick={() => toggleSection('performance')}
-            aria-expanded={!collapsedSections['performance']}
-            style={{ cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', userSelect: 'none' }}
-          >
-            Performance <span style={{ fontSize: '10px' }}>{collapsedSections['performance'] ? '▶' : '▼'}</span>
-          </button>
-          {!collapsedSections['performance'] && <>
-            {canSee('predictive') && <button type="button" className={`k-nav-item ${activeNav === 'predictive' ? 'active' : ''}`} onClick={() => setActiveNav('predictive')}>Predictive Analysis</button>}
-            {canSee('pip_checkins') && <button type="button" className={`k-nav-item ${activeNav === 'pip_checkins' ? 'active' : ''}`} onClick={() => setActiveNav('pip_checkins')}>PIP Check-ins</button>}
-            {canSee('exec') && <button type="button" className={`k-nav-item ${activeNav === 'exec' ? 'active' : ''}`} onClick={() => setActiveNav('exec')}>Exec Dashboard</button>}
-            {canSee('scorecard') && <button type="button" className={`k-nav-item ${activeNav === 'scorecard' ? 'active' : ''}`} onClick={() => setActiveNav('scorecard')}>My Scorecard</button>}
-            {canSee('ai') && <button type="button" className={`k-nav-item ${activeNav === 'ai' ? 'active' : ''}`} onClick={() => setActiveNav('ai')}>AI Coaching</button>}
-            {canSee('recommendations') && <button type="button" className={`k-nav-item ${activeNav === 'recommendations' ? 'active' : ''}`} onClick={() => setActiveNav('recommendations')}>AI Recommendations</button>}
-            {canSee('copc') && <button type="button" className={`k-nav-item ${activeNav === 'copc' ? 'active' : ''}`} onClick={() => setActiveNav('copc')}>COPC Scorecard</button>}
-            {canSee('copcreport') && <button type="button" className={`k-nav-item ${activeNav === 'copcreport' ? 'active' : ''}`} onClick={() => setActiveNav('copcreport')}>COPC Report</button>}
-            {canSee('sixsigma') && <button type="button" className={`k-nav-item ${activeNav === 'sixsigma' ? 'active' : ''}`} onClick={() => setActiveNav('sixsigma')}>Six Sigma Scorecard</button>}
-            {canSee('sixsigmareport') && <button type="button" className={`k-nav-item ${activeNav === 'sixsigmareport' ? 'active' : ''}`} onClick={() => setActiveNav('sixsigmareport')}>Six Sigma Report</button>}
-            {canSee('bsc') && <button type="button" className={`k-nav-item ${activeNav === 'bsc' ? 'active' : ''}`} onClick={() => setActiveNav('bsc')}>Balanced Scorecard</button>}
-            {canSee('okr') && <button type="button" className={`k-nav-item ${activeNav === 'okr' ? 'active' : ''}`} onClick={() => setActiveNav('okr')}>OKR Framework</button>}
-            {canSee('oneonone') && <button type="button" className={`k-nav-item ${activeNav === 'oneonone' ? 'active' : ''}`} onClick={() => setActiveNav('oneonone')}>1-on-1 Reviews</button>}
-            {canSee('competency') && <button type="button" className={`k-nav-item ${activeNav === 'competency' ? 'active' : ''}`} onClick={() => setActiveNav('competency')}>Competency</button>}
-            {canSee('pkt') && <button type="button" className={`k-nav-item ${activeNav === 'pkt' ? 'active' : ''}`} onClick={() => setActiveNav('pkt')}>PKT Engine</button>}
-          </>}
-        </div>
-
-        {/* Management */}
-        {(isAdmin || role === 'super_admin') && (
-          <div className="k-sidebar-section" style={{ marginTop: '4px' }}>
-            <button
-              type="button"
-              className="k-sidebar-label"
-              onClick={() => toggleSection('management')}
-              aria-expanded={!collapsedSections['management']}
-              style={{ cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', userSelect: 'none' }}
-            >
-              Management <span style={{ fontSize: '10px' }}>{collapsedSections['management'] ? '▶' : '▼'}</span>
-            </button>
-            {!collapsedSections['management'] && <>
-              {canSee('org') && <button type="button" className={`k-nav-item ${activeNav === 'org' ? 'active' : ''}`} onClick={() => setActiveNav('org')}>Organisation</button>}
-              {canSee('import') && <button type="button" className={`k-nav-item ${activeNav === 'import' ? 'active' : ''}`} onClick={() => setActiveNav('import')}>Import Users</button>}
-              {canSee('talent') && <button type="button" className={`k-nav-item ${activeNav === 'talent' ? 'active' : ''}`} onClick={() => setActiveNav('talent')}>Talent Grid</button>}
-              {canSee('users') && <button type="button" className={`k-nav-item ${activeNav === 'users' ? 'active' : ''}`} onClick={() => setActiveNav('users')}>User Management</button>}
-              {canSee('kpi') && <button type="button" className={`k-nav-item ${activeNav === 'kpi' ? 'active' : ''}`} onClick={() => setActiveNav('kpi')}>KPI Templates</button>}
-              {canSee('cycles') && <button type="button" className={`k-nav-item ${activeNav === 'cycles' ? 'active' : ''}`} onClick={() => setActiveNav('cycles')}>Review Cycles</button>}
-              {canSee('hrflags') && <button type="button" className={`k-nav-item ${activeNav === 'hrflags' ? 'active' : ''}`} onClick={() => setActiveNav('hrflags')}>Flags Inbox</button>}
-              {canSee('hrflags') && <button type="button" className={`k-nav-item ${activeNav === 'flaghistory' ? 'active' : ''}`} onClick={() => setActiveNav('flaghistory')}>Flag History</button>}
-              {canSee('departures') && <button type="button" className={`k-nav-item ${activeNav === 'departures' ? 'active' : ''}`} onClick={() => setActiveNav('departures')}>Departures Inbox</button>}
-               </>}
-          </div>
-        )}
-
-        {/* Help */}
-        <div className="k-sidebar-section" style={{ marginTop: '4px' }}>
-          <button
-            type="button"
-            className="k-sidebar-label"
-            onClick={() => toggleSection('help')}
-            aria-expanded={!collapsedSections['help']}
-            style={{ cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', userSelect: 'none' }}
-          >
-            Help <span style={{ fontSize: '10px' }}>{collapsedSections['help'] ? '▶' : '▼'}</span>
-          </button>
-          {!collapsedSections['help'] && <>
-            {canSee('kb') && <button type="button" className={`k-nav-item ${activeNav === 'kb' ? 'active' : ''}`} onClick={() => setActiveNav('kb')}>Knowledge Base</button>}
-            {canSee('support') && <button type="button" className={`k-nav-item ${activeNav === 'support' ? 'active' : ''}`} onClick={() => setActiveNav('support')}>Support Tickets</button>}
-          </>}
-        </div>
-
-        {/* Platform - super_admin only */}
-        {role === 'super_admin' && (
-          <div className="k-sidebar-section" style={{ marginTop: '4px' }}>
-            <button type="button" className="k-sidebar-label" onClick={() => toggleSection('platform')} aria-expanded={!collapsedSections['platform']} style={{ cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', userSelect: 'none' }}>
-              Platform <span style={{ fontSize: '10px' }}>{collapsedSections['platform'] ? '▶' : '▼'}</span>
-            </button>
-            {!collapsedSections['platform'] && <>
-              <button type="button" className={`k-nav-item ${activeNav === 'hradmin' ? 'active' : ''}`} onClick={() => setActiveNav('hradmin')}>HR Admin Management</button>
-              <button type="button" className={`k-nav-item ${activeNav === 'auditlog' ? 'active' : ''}`} onClick={() => setActiveNav('auditlog')}>Audit Log</button>
-              <button type="button" className={`k-nav-item ${activeNav === 'addons' ? 'active' : ''}`} onClick={() => setActiveNav('addons')}>Add-on Management</button>
-              <button type="button" className={`k-nav-item ${activeNav === 'orgsetup' ? 'active' : ''}`} onClick={() => setActiveNav('orgsetup')}>Organisation Setup</button>
-            </>}
-          </div>
-        )}
-
-        <div style={{ marginTop: 'auto', borderTop: '1px solid var(--k-border-default)', padding: '12px 0' }}>
-          <button type="button" className={`k-nav-item ${activeNav === 'settings' ? 'active' : ''}`} onClick={() => setActiveNav('settings')} style={{ margin: '0 var(--k-space-3)' }}>
-            ⚙️ Account Settings
-          </button>
-        </div>
-
-      </nav>
+        {/* Collapsing role-adaptive rail — items/gating driven by the real role. */}
+        <Rail
+          activeNav={activeNav}
+          navigate={navigate}
+          canSee={canSee}
+          role={role}
+          pinned={railPinned}
+          setPinned={setRailPinned}
+          setHover={setRailHover}
+        />
 
       {/* Main content */}
-      <main className="k-main">
+      <main className="ks-main">
         {/* Per-page error boundary: a render crash in one page shows a fallback
-            without taking down the topbar/sidebar shell. Keyed by activeNav so
+            without taking down the topbar/rail shell. Keyed by activeNav so
             navigating to another page resets the boundary. */}
         <ErrorBoundary label={activeNav} resetKey={activeNav}>
         {activeNav === 'settings' ? (
-          <AccountSettings onBack={() => setActiveNav('home')} />
+          <AccountSettings onBack={() => navigate('home')} />
         ) : activeNav === 'org' ? (
           <Organisation />
         ) : activeNav === 'import' ? (
@@ -402,7 +293,7 @@ function Dashboard() {
         ) : activeNav === 'bsc' ? (
           <BalancedScorecard />
         ) : activeNav === 'scorecard' ? (
-          <Scorecard onNavigate={() => setActiveNav('learning')} />
+          <Scorecard onNavigate={() => navigate('learning')} />
           ) : activeNav === 'oneonone' ? (
           <OneOnOne />
         ) : activeNav === 'ai' ? (
@@ -444,9 +335,9 @@ function Dashboard() {
           ) : activeNav === 'hradmin' ? (
           <HrAdminManagement />
           ) : activeNav === 'predictive' ? (
-          <PredictiveAnalysis onNavigate={(target) => setActiveNav(target)} />
+          <PredictiveAnalysis onNavigate={(target) => navigate(target)} />
           ) : activeNav === 'hrflags' ? (
-          <HrFlagsInbox onNavigate={setActiveNav} />
+          <HrFlagsInbox onNavigate={navigate} />
           ) : activeNav === 'flaghistory' ? (
             <ClosedFlagsHistory />
           ) : activeNav === 'departures' ? (
@@ -463,60 +354,6 @@ function Dashboard() {
                 ⚠ API connection issue: {apiError}
               </div>
             )}
-
-            {/* Notification Bell */}
-                <div style={{ position: 'relative', marginRight: '12px' }}>
-                  <button
-                    onClick={() => setShowAlerts(!showAlerts)}
-                    aria-label={unreadCount > 0 ? `Alerts, ${unreadCount} unread` : 'Alerts'}
-                    aria-expanded={showAlerts}
-                    style={{ position: 'relative', background: 'none', border: 'none', cursor: 'pointer', padding: '6px', borderRadius: 'var(--k-radius-md)', color: 'var(--k-text-muted)', fontSize: '18px' }}
-                  >
-                    🔔
-                    {unreadCount > 0 && (
-                      <span style={{ position: 'absolute', top: '2px', right: '2px', background: '#EF4444', color: 'white', borderRadius: '50%', width: '16px', height: '16px', fontSize: '10px', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        {unreadCount > 9 ? '9+' : unreadCount}
-                      </span>
-                    )}
-                  </button>
-                  {showAlerts && (
-                    <div className="k-alert-dropdown" style={{ position: 'absolute', right: 0, maxWidth: 'calc(100vw - 20px)', top: '40px', width: 'min(380px, calc(100vw - 20px))', background: 'var(--k-bg-surface)', border: '1px solid var(--k-border-default)', borderRadius: 'var(--k-radius-lg)', boxShadow: 'var(--k-shadow-lg)', zIndex: 1000, maxHeight: '480px', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-                      <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--k-border-default)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--k-text-primary)' }}>
-                          Alerts {unreadCount > 0 && <span style={{ fontSize: '12px', color: 'white', background: '#EF4444', padding: '1px 7px', borderRadius: '10px', marginLeft: '6px' }}>{unreadCount}</span>}
-                        </div>
-                        {unreadCount > 0 && (
-                          <button onClick={async () => { await markAllAlertsRead(); setAlerts(prev => prev.map(a => ({ ...a, is_read: true }))); setUnreadCount(0) }} style={{ fontSize: '11px', color: 'var(--k-brand-primary)', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'var(--k-font-sans)', fontWeight: 600 }}>
-                            Mark all read
-                          </button>
-                        )}
-                        <button onClick={() => setShowAlerts(false)} aria-label="Close alerts" style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '16px', color: 'var(--k-text-muted)', padding: '0 4px', lineHeight: 1 }}>✖</button>
-                      </div>
-                      <div style={{ overflowY: 'auto', flex: 1 }}>
-                        {alerts.length === 0 ? (
-                          <div style={{ padding: '32px', textAlign: 'center', color: 'var(--k-text-muted)', fontSize: '13px' }}>
-                            <div style={{ fontSize: '28px', marginBottom: '8px' }}>✅</div>
-                            No alerts — all KPIs on track
-                          </div>
-                        ) : (
-                          alerts.map((alert: any) => (
-                            <div key={alert.id} onClick={async () => { if (!alert.is_read) { await markAlertRead(alert.id); setAlerts(prev => prev.map(a => a.id === alert.id ? { ...a, is_read: true } : a)); setUnreadCount(prev => Math.max(0, prev - 1)) } }} style={{ padding: '14px 16px', borderBottom: '1px solid var(--k-border-default)', background: alert.is_read ? 'transparent' : '#FFFBEB', cursor: alert.is_read ? 'default' : 'pointer' }}>
-                              <div style={{ display: 'flex', gap: '10px', alignItems: 'flex-start' }}>
-                                <span style={{ fontSize: '16px' }}>⚠️</span>
-                                <div style={{ flex: 1 }}>
-                                  <div style={{ fontSize: '12px', fontWeight: 700, color: '#B45309', marginBottom: '3px' }}>{alert.kpi_name}</div>
-                                  <div style={{ fontSize: '11px', color: 'var(--k-text-secondary)', lineHeight: 1.4 }}>{alert.message}</div>
-                                  <div style={{ fontSize: '10px', color: 'var(--k-text-muted)', marginTop: '4px' }}>Score: {Number(alert.current_score).toFixed(1)}% · {new Date(alert.fired_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>
-                                </div>
-                                {!alert.is_read && <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#EF4444', flexShrink: 0, marginTop: '4px' }} />}
-                              </div>
-                            </div>
-                          ))
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
 
             <div style={{ marginBottom: '24px' }}>
               <div className="k-page-title" style={{ whiteSpace: 'normal', wordBreak: 'break-word' }}>Welcome back, {profile?.fullName || user?.name || 'there'} 👋</div>
@@ -820,6 +657,9 @@ function Dashboard() {
         )}
         </ErrorBoundary>
       </main>
+      </div>
+
+      <CommandPalette open={paletteOpen} setOpen={setPaletteOpen} navigate={navigate} canSee={canSee} role={role} />
     </div>
   )
 }

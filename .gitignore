@@ -25,3 +25,7 @@
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+# Read-only UI rebuild reference (never commit into the app)
+kinalys-ui.zip
+kinalys-ui/

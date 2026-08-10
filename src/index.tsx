@@ -4,6 +4,14 @@ import { Auth0Provider } from '@auth0/auth0-react'
 import { KinalysThemeProvider } from './contexts/KinalysTheme'
 import './index.css'
 import './styles/kinalys.css'
+// Phase 0 (staged rebuild): new stylesheet lands ALONGSIDE the old one, imported
+// AFTER kinalys.css. kinalys-tokens.css re-declares the 9 theme token sets
+// verbatim (identical values → no visual change); kinalys-components.css adds the
+// ks-* spatial layer, which never collides with the legacy k-* classes. Old app
+// renders exactly as before. kinalys.css is deleted only in Phase 3, once no
+// screen references a k-* class.
+import './styles/kinalys-tokens.css'
+import './styles/kinalys-components.css'
 import App from './App'
 
 const root = ReactDOM.createRoot(

@@ -41,6 +41,8 @@ import { bandForScore, colorForScore } from './utils/bands'
 import Rail from './components/shell/Rail'
 import Topbar from './components/shell/Topbar'
 import CommandPalette from './components/shell/CommandPalette'
+import DevRoleSwitcher from './components/dev/DevRoleSwitcher'
+import { IS_DEV, readDevRole } from './dev/devMode'
 
 
 
@@ -119,6 +121,9 @@ function Dashboard() {
   const [railPinned, setRailPinned] = useState(false)
   const [railHover, setRailHover] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
+  // DEV-ONLY: client-side role override for local gating/layout checks (see devMode.ts).
+  // Always '' in production — the real profile role is used and this cannot be set.
+  const [devRole, setDevRole] = useState<string>(() => readDevRole())
   const [myPip, setMyPip] = useState<any>(null)
   const [pipAckResponse, setPipAckResponse] = useState('')
   const [pipAckLoading, setPipAckLoading] = useState(false)
@@ -187,7 +192,9 @@ function Dashboard() {
     )
   }
 
-  const role = profile?.role || 'individual_contributor'
+  const realRole = profile?.role || 'individual_contributor'
+  // Dev override only takes effect when IS_DEV (readDevRole returns '' otherwise).
+  const role = (IS_DEV && devRole) ? devRole : realRole
   const isLeadership = ['super_admin','hr_admin','executive','leadership'].includes(role)
   const isManager = ['super_admin','hr_admin','executive','leadership','manager','team_lead'].includes(role)
   const isAdminOnly = ['super_admin','hr_admin'].includes(role)
@@ -660,6 +667,7 @@ function Dashboard() {
       </div>
 
       <CommandPalette open={paletteOpen} setOpen={setPaletteOpen} navigate={navigate} canSee={canSee} role={role} />
+      {IS_DEV && <DevRoleSwitcher devRole={devRole} setDevRole={setDevRole} realRole={realRole} />}
     </div>
   )
 }

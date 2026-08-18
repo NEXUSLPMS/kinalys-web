@@ -1,6 +1,5 @@
 import { useAuth0 } from '@auth0/auth0-react'
 import { useEffect, useState, useCallback } from 'react'
-import { ViewAsProvider, useViewAs } from './contexts/ViewAs'
 import { setAuthToken, getMyProfile, getStatus, getDepartments, getDashboardStats, getMyAlerts, markAlertRead, markAllAlertsRead, getMyTalentPosition, getMyPip, acknowledgePip, getPrivacyStatus } from './api/client'
 import { PrivacyAcknowledgementModal } from './components/PrivacyAcknowledgementModal'
 import Organisation from './pages/Organisation'
@@ -106,7 +105,6 @@ const NAV_TITLES: Record<string, string> = {
 
 function Dashboard() {
   const { user, logout, getAccessTokenSilently } = useAuth0()
-  const { isViewAs, targetName, nonce: viewAsNonce, exit: exitViewAs } = useViewAs()
   const toast = useToast()
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [status, setStatus] = useState<ApiStatus | null>(null)
@@ -174,8 +172,7 @@ function Dashboard() {
       }
     }
     loadData()
-    // viewAsNonce bumps on enter/exit so data refetches as the target (or self).
-  }, [getAccessTokenSilently, viewAsNonce])
+  }, [getAccessTokenSilently])
 
   // C2b a11y: keep the browser tab title in sync with the active page so screen
   // readers and tab-switchers announce where the user is (SPA has no router).
@@ -247,16 +244,6 @@ function Dashboard() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>
-
-      {/* A4c / D87: persistent read-only view-as banner */}
-      {isViewAs && (
-        <div style={{ background: '#92400e', color: '#fff', padding: '8px 16px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '16px', fontSize: '13px', fontWeight: 700, zIndex: 1000 }}>
-          <span>Viewing as <strong>{targetName || 'another user'}</strong> &middot; read-only</span>
-          <button className="k-btn k-btn-secondary" style={{ fontSize: '12px', padding: '4px 12px' }} onClick={() => { exitViewAs() }}>
-            Exit view-as
-          </button>
-        </div>
-      )}
 
       {/* New shell (Phase 1): collapsing role-adaptive rail + ⌘K palette + slim
           dark topbar. railopen = pinned OR hovered → expands the rail 68px→240px. */}
@@ -684,11 +671,7 @@ export default function App() {
   return (
     <ErrorBoundary>
       <ToastProvider>
-        {isAuthenticated ? (
-          <ViewAsProvider>
-            <Dashboard />
-          </ViewAsProvider>
-        ) : <LoginPage />}
+        {isAuthenticated ? <Dashboard /> : <LoginPage />}
       </ToastProvider>
     </ErrorBoundary>
   )

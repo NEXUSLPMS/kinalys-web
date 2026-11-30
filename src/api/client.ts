@@ -23,6 +23,21 @@ export const apiClient = axios.create({
 // and sent an X-Demo-User-Id header has been removed (A4 / W-002): it overrode the
 // real-auth path. No request interceptor is needed.
 
+// Tenant suspension (MCP Cycle 1): the API answers 403 tenant_suspended on ANY
+// route once a tenant is suspended. Rather than every page failing its own way,
+// signal the app once; App.tsx swaps the whole UI for the suspended screen.
+export const TENANT_SUSPENDED_EVENT = 'kinalys:tenant-suspended'
+
+apiClient.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error?.response?.status === 403 && error?.response?.data?.error === 'tenant_suspended') {
+      window.dispatchEvent(new CustomEvent(TENANT_SUSPENDED_EVENT))
+    }
+    return Promise.reject(error)
+  }
+)
+
 export function setAuthToken(token: string) {
   apiClient.defaults.headers.common['Authorization'] = `Bearer ${token}`
 }

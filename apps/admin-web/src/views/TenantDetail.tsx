@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useApi, PLANS, type ApiResult, type Tenant, type TenantDetailResponse } from '../api'
 import { fmtDate, titleCase } from '../format'
 import { ErrorBox, StatusBadge } from './ui'
+import TenantUsers from './TenantUsers'
 
 type Fail = Extract<ApiResult<unknown>, { ok: false }>
 
@@ -51,7 +52,7 @@ export default function TenantDetail({ id }: { id: string }) {
           </dl>
         </div>
         <div className="mcp-panel">
-          <h2>Users</h2>
+          <h2>User summary</h2>
           <dl className="mcp-dl">
             <dt>Total</dt><dd>{users.total} of {tenant.max_users}</dd>
             <dt>With a login</dt><dd>{users.with_login}</dd>
@@ -59,7 +60,6 @@ export default function TenantDetail({ id }: { id: string }) {
             <dt>HR admins</dt><dd>{users.hr_admins}</dd>
             <dt>Last login</dt><dd>{fmtDate(users.last_login_at)}</dd>
           </dl>
-          {users.total === 0 && <p className="mcp-muted">No users yet. First-admin provisioning arrives in the next update.</p>}
         </div>
         <div className="mcp-panel">
           <h2>Settings</h2>
@@ -75,6 +75,7 @@ export default function TenantDetail({ id }: { id: string }) {
         </div>
       </div>
 
+      <TenantUsers tenant={tenant} onChanged={load} />
       <EditPanel tenant={tenant} onSaved={() => done('Changes saved and recorded in the audit log.')} />
       <StatusPanel tenant={tenant} locked={is_operating_tenant}
         onChanged={(to) => done(to === 'suspended'

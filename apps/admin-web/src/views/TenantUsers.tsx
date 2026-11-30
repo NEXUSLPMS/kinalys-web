@@ -1,0 +1,147 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useApi, PROVISIONABLE_ROLES, type ApiResult, type Tenant, type TenantUser, type TenantUsersResponse, type ProvisionResponse } from '../api'
+import { fmtDate, titleCase } from '../format'
+import { ErrorBox } from './ui'
+
+type Fail = Extract<ApiResult<unknown>, { ok: false }>
+
+const ROLE_LABEL: Record<string, string> = { super_admin: 'Super admin', hr_admin: 'HR admin' }
+const roleLabel = (r: string) => ROLE_LABEL[r] ?? titleCase(r)
+
+// Admin users of a tenant. MCP creates ADMINS only (super_admin / hr_admin);
+// they then add their own employees in the customer app. Nobody at Kinalys
+// sets a password: the user gets a "set your password" email.
+export default function TenantUsers({ tenant, onChanged }: { tenant: Tenant; onChanged: () => void }) {
+  const api = useApi()
+  const [res, setRes] = useState<ApiResult<TenantUsersResponse> | null>(null)
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null)
+  const [adding, setAdding] = useState(false)
+
+  const load = useCallback(async () => {
+    setRes(await api<TenantUsersResponse>('GET', `/tenants/${tenant.id}/users`))
+  }, [api, tenant.id])
+  useEffect(() => { load() }, [load])
+
+  const active = tenant.status === 'active'
+  const count = res?.ok ? res.data.users.length : 0
+  const atLimit = count >= tenant.max_users
+
+  return (
+    <div className="mcp-panel">
+      <div className="mcp-page-head">
+        <h2>Users</h2>
+        {!adding && (
+          <button className="mcp-btn" onClick={() => { setAdding(true); setNotice(null) }} disabled={!active || atLimit || !res?.ok}
+            title={!active ? 'Re-enable the tenant first' : atLimit ? 'Raise the user limit first' : undefined}>
+            Add admin user
+          </button>
+        )}
+      </div>
+      {!active && <p className="mcp-muted">This tenant is suspended — users cannot be added or invited until it is re-enabled.</p>}
+      {active && atLimit && res?.ok && <p className="mcp-muted">At the user limit ({tenant.max_users}). Raise it under “Edit” to add more.</p>}
+      {notice && <p className={notice.ok ? 'mcp-success' : 'mcp-note'} role="status">{notice.text}</p>}
+
+      {adding && (
+        <AddAdminForm tenant={tenant}
+          onCancel={() => setAdding(false)}
+          onCreated={(r) => {
+            setAdding(false)
+            setNotice(r.invite.sent
+              ? { ok: true, text: `${r.user.full_name} added. An email to set their password has been sent to ${r.user.email}.` }
+              : { ok: false, text: `${r.user.full_name} added, but the invitation email could not be sent. Use “Resend invite”.` })
+            load(); onChanged()
+          }} />
+      )}
+
+      {!res && <p className="mcp-muted">Loading users…</p>}
+      {res && !res.ok && <ErrorBox res={res} />}
+      {res?.ok && res.data.users.length === 0 && !adding && (
+        <p className="mcp-muted">No users yet. Add the client’s first super admin — they will set their own password and can then add everyone else.</p>
+      )}
+      {res?.ok && res.data.users.length > 0 && (
+        <table className="mcp-table">
+          <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Last login</th><th></th></tr></thead>
+          <tbody>
+            {res.data.users.map((u) => (
+              <UserRow key={u.id} tenantId={tenant.id} user={u} canInvite={active}
+                onInvited={(ok, msg) => setNotice({ ok, text: msg })} />
+            ))}
+          </tbody>
+        </table>
+      )}
+      {res?.ok && res.data.users.length >= 500 && <p className="mcp-sub">Showing the first 500 users.</p>}
+    </div>
+  )
+}
+
+function UserRow({ tenantId, user, canInvite, onInvited }: { tenantId: string; user: TenantUser; canInvite: boolean; onInvited: (ok: boolean, msg: string) => void }) {
+  const api = useApi()
+  const [busy, setBusy] = useState(false)
+  // Resend only makes sense for someone who has never signed in.
+  const showResend = user.has_login && !user.last_login_at
+
+  async function resend() {
+    setBusy(true)
+    const r = await api<{ invite: { sent: boolean } }>('POST', `/tenants/${tenantId}/users/${user.id}/invite`)
+    setBusy(false)
+    if (r.ok && r.data.invite.sent) onInvited(true, `Invitation re-sent to ${user.email}.`)
+    else if (r.ok) onInvited(false, `The invitation to ${user.email} could not be sent. Try again shortly.`)
+    else onInvited(false, `${r.message} (${r.error})`)
+  }
+
+  return (
+    <tr>
+      <td>{user.full_name}</td>
+      <td>{user.email}</td>
+      <td>{roleLabel(user.role)}</td>
+      <td>{user.last_login_at ? fmtDate(user.last_login_at) : user.has_login ? <span className="mcp-sub">Not yet signed in</span> : <span className="mcp-sub">No login</span>}</td>
+      <td className="num">
+        {showResend && (
+          <button className="mcp-btn mcp-btn-ghost" onClick={resend} disabled={busy || !canInvite}>{busy ? 'Sending…' : 'Resend invite'}</button>
+        )}
+      </td>
+    </tr>
+  )
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+function AddAdminForm({ tenant, onCancel, onCreated }: { tenant: Tenant; onCancel: () => void; onCreated: (r: ProvisionResponse) => void }) {
+  const api = useApi()
+  const [fullName, setFullName] = useState('')
+  const [email, setEmail] = useState('')
+  const [role, setRole] = useState<(typeof PROVISIONABLE_ROLES)[number]>('super_admin')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<Fail | null>(null)
+
+  const e = email.trim().toLowerCase()
+  const valid = fullName.trim().length >= 2 && EMAIL_RE.test(e)
+
+  async function submit(ev: FormEvent) {
+    ev.preventDefault()
+    if (!valid || busy) return
+    setBusy(true); setErr(null)
+    const r = await api<ProvisionResponse>('POST', `/tenants/${tenant.id}/users`, { full_name: fullName.trim(), email: e, role })
+    setBusy(false)
+    if (r.ok) onCreated(r.data); else setErr(r)
+  }
+
+  return (
+    <form className="mcp-form" onSubmit={submit} style={{ margin: '8px 0 16px' }}>
+      <label>Full name<input value={fullName} onChange={(ev) => setFullName(ev.target.value)} maxLength={255} autoFocus /></label>
+      <label>Work email<input type="email" value={email} onChange={(ev) => setEmail(ev.target.value)} maxLength={320} autoComplete="off" /></label>
+      <label>Role<select value={role} onChange={(ev) => setRole(ev.target.value as any)}>
+        {PROVISIONABLE_ROLES.map((r) => <option key={r} value={r}>{roleLabel(r)}</option>)}
+      </select></label>
+      <p className="mcp-sub">
+        They will receive an email from Kinalys to set their own password. No one at Kinalys sees or sets it.
+        Recorded in the audit log for {tenant.name}.
+      </p>
+      {err && <ErrorBox res={err} />}
+      <div className="mcp-actions">
+        <button className="mcp-btn" type="submit" disabled={busy || !valid}>{busy ? 'Creating…' : 'Create and send invite'}</button>
+        <button className="mcp-btn mcp-btn-ghost" type="button" onClick={onCancel} disabled={busy}>Cancel</button>
+      </div>
+    </form>
+  )
+}

@@ -1,8 +1,9 @@
 import { useAuth0 } from '@auth0/auth0-react'
 import { useEffect, useState } from 'react'
 import { ViewAsProvider, useViewAs } from './contexts/ViewAs'
-import { setAuthToken, getMyProfile, getStatus, getDepartments, getDashboardStats, getMyAlerts, markAlertRead, markAllAlertsRead, getMyTalentPosition, getMyPip, acknowledgePip, getPrivacyStatus } from './api/client'
+import { setAuthToken, getMyProfile, getStatus, getDepartments, getDashboardStats, getMyAlerts, markAlertRead, markAllAlertsRead, getMyTalentPosition, getMyPip, acknowledgePip, getPrivacyStatus, TENANT_SUSPENDED_EVENT } from './api/client'
 import { PrivacyAcknowledgementModal } from './components/PrivacyAcknowledgementModal'
+import TenantSuspended from './components/TenantSuspended'
 import Organisation from './pages/Organisation'
 import AccountSettings from './pages/AccountSettings'
 import ImportUsers from './pages/ImportUsers'
@@ -107,6 +108,7 @@ function Dashboard() {
   const [status, setStatus] = useState<ApiStatus | null>(null)
   const [departments, setDepartments] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
+  const [tenantSuspended, setTenantSuspended] = useState(false)
   const [apiError, setApiError] = useState<string | null>(null)
   const [activeNav, setActiveNav] = useState('home')
   const [dashStats, setDashStats] = useState<any>(null)
@@ -198,6 +200,18 @@ function Dashboard() {
     const page = NAV_TITLES[activeNav] || 'Dashboard'
     document.title = `${page} · Kinalys`
   }, [activeNav])
+
+  // MCP Cycle 1: any API call answering 403 tenant_suspended flips the whole
+  // app to the suspended screen (client.ts interceptor raises the event).
+  useEffect(() => {
+    const onSuspended = () => setTenantSuspended(true)
+    window.addEventListener(TENANT_SUSPENDED_EVENT, onSuspended)
+    return () => window.removeEventListener(TENANT_SUSPENDED_EVENT, onSuspended)
+  }, [])
+
+  if (tenantSuspended) {
+    return <TenantSuspended onSignOut={() => logout({ logoutParams: { returnTo: window.location.origin } })} />
+  }
 
   if (loading) {
     return (

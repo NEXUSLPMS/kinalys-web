@@ -1,0 +1,34 @@
+import { useEffect, useState } from 'react'
+
+// Minimal hash router: #/tenants, #/tenants/new, #/tenants/<uuid>.
+// Hash-based so Nginx needs nothing special and Back / Reload / bookmarks work.
+export type Route =
+  | { name: 'tenants' }
+  | { name: 'tenant-new' }
+  | { name: 'tenant'; id: string }
+  | { name: 'not-found' }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export function parse(hash: string): Route {
+  const path = hash.replace(/^#/, '') || '/tenants'
+  if (path === '/' || path === '/tenants') return { name: 'tenants' }
+  if (path === '/tenants/new') return { name: 'tenant-new' }
+  const m = path.match(/^\/tenants\/([^/]+)$/)
+  if (m && UUID.test(m[1])) return { name: 'tenant', id: m[1] }
+  return { name: 'not-found' }
+}
+
+export function navigate(path: string) {
+  window.location.hash = path
+}
+
+export function useRoute(): Route {
+  const [route, setRoute] = useState<Route>(() => parse(window.location.hash))
+  useEffect(() => {
+    const onChange = () => setRoute(parse(window.location.hash))
+    window.addEventListener('hashchange', onChange)
+    return () => window.removeEventListener('hashchange', onChange)
+  }, [])
+  return route
+}

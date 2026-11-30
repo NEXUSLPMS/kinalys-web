@@ -143,6 +143,16 @@ function Dashboard() {
         // Phase 2: only now dispatch the parallel data calls — every one carries the
         // bearer header set in Phase 1.
         const [statusData, profileData, deptData, statsData, talentData, alertsData, pipData, privacyData] = await Promise.allSettled([getStatus(), getMyProfile(), getDepartments(), getDashboardStats(), getMyTalentPosition(), getMyAlerts(), getMyPip(), getPrivacyStatus()])
+
+        // View-as: if the target's profile can't be loaded, NEVER keep showing
+        // the viewer's own (cached) screens under a "viewing as" banner —
+        // leave view-as and say why.
+        if (isViewAs && profileData.status !== 'fulfilled') {
+          toast.error('Could not load this user’s view, so view-as was ended.')
+          await exitViewAs()
+          return
+        }
+
         if (profileData.status === 'fulfilled') setProfile(profileData.value.user)
         if (deptData.status === 'fulfilled') setDepartments(deptData.value.departments || [])
         if (statsData.status === 'fulfilled') setDashStats(statsData.value)
@@ -153,8 +163,14 @@ function Dashboard() {
         }
         if (pipData.status === 'fulfilled') setMyPip(pipData.value.pip)
 
-          if (privacyData.status === 'fulfilled' && privacyData.value.needs_acknowledgement) {
+        // The data-ownership acknowledgement is the signed-in person's own consent.
+        // During view-as it belongs to the TARGET, and the viewer can neither give
+        // it nor (read-only) record it — so it is never shown in view-as. The
+        // state is reset on every load so it cannot carry across identities.
+        if (!isViewAs && privacyData.status === 'fulfilled' && privacyData.value.needs_acknowledgement) {
           setPrivacyStatus(privacyData.value)
+        } else {
+          setPrivacyStatus(null)
         }
 
       } catch (err: any) {
@@ -165,7 +181,16 @@ function Dashboard() {
     }
     loadData()
     // viewAsNonce bumps on enter/exit so data refetches as the target (or self).
+    // isViewAs / exitViewAs / toast always change together with the nonce (or
+    // are stable), so they are deliberately not dependencies.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [getAccessTokenSilently, viewAsNonce])
+
+  // Entering or leaving view-as lands on Home, so you see the target's own
+  // dashboard (or your own again) — not the admin page you started from.
+  useEffect(() => {
+    if (viewAsNonce > 0) setActiveNav('home')
+  }, [viewAsNonce])
 
   // C2b a11y: keep the browser tab title in sync with the active page so screen
   // readers and tab-switchers announce where the user is (SPA has no router).
@@ -224,7 +249,9 @@ function Dashboard() {
     return (access[feature] || []).includes(role)
   }
 
-  if (privacyStatus?.needs_acknowledgement) {
+  // Belt and braces: never render a blocking personal-consent screen during
+  // view-as — it would hide the banner and its Exit button (A4c / D87).
+  if (privacyStatus?.needs_acknowledgement && !isViewAs) {
     return (
       <PrivacyAcknowledgementModal
         organizationName={privacyStatus.organization_name}

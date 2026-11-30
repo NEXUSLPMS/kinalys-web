@@ -19,6 +19,10 @@ interface ManagedUser {
   hris_external_id: string | null
   hris_sync_source: string | null
   created_at: string
+  // true when the user has an Auth0 login. View-as resolves the target by that
+  // login, so a user without one cannot be viewed as. Optional: an older API
+  // that omits it is treated as "has a login" and the server still refuses (409).
+  has_login?: boolean
 }
 
 interface BriefSuggestion {
@@ -368,8 +372,11 @@ export default function UserManagement() {
                         {!isViewAs && (
                           <button
                             onClick={() => enterViewAs(user)}
-                            title={'View this user as read-only'}
-                            style={{ fontSize: '11px', padding: '4px 10px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-default)', background: 'var(--k-bg-surface)', color: 'var(--k-text-secondary)', cursor: 'pointer', fontFamily: 'var(--k-font-sans)' }}
+                            disabled={user.has_login === false}
+                            title={user.has_login === false
+                              ? 'This user has no login yet, so there is nothing to view as'
+                              : 'View this user as read-only'}
+                            style={{ fontSize: '11px', padding: '4px 10px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-default)', background: 'var(--k-bg-surface)', color: 'var(--k-text-secondary)', cursor: user.has_login === false ? 'not-allowed' : 'pointer', opacity: user.has_login === false ? 0.45 : 1, fontFamily: 'var(--k-font-sans)' }}
                           >
                             View as
                           </button>

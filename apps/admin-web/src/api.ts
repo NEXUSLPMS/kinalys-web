@@ -97,3 +97,25 @@ export interface TenantDetailResponse {
   } | null
   is_operating_tenant: boolean
 }
+
+export const PROVISIONABLE_ROLES = ['super_admin', 'hr_admin'] as const
+
+export interface TenantUser {
+  id: string
+  full_name: string
+  email: string
+  role: string
+  employment_status: string
+  has_login: boolean
+  last_login_at: string | null
+  created_at: string
+}
+
+export interface TenantUsersResponse {
+  users: TenantUser[]
+}
+
+export interface ProvisionResponse {
+  user: { id: string; full_name: string; email: string; role: string }
+  invite: { sent: boolean; message?: string }
+}

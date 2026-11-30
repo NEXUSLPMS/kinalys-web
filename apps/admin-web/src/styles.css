@@ -47,3 +47,51 @@ body {
 }
 .mcp-btn:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .mcp-btn-ghost { background: transparent; color: var(--text); border: 1px solid var(--border); padding: 6px 12px; font-size: 14px; }
+
+/* ── Cycle 1: tenant management ─────────────────────────── */
+a { color: var(--accent); }
+.mcp-main:has(.mcp-page) { display: block; padding: 28px 24px; }
+.mcp-page { max-width: 1100px; margin: 0 auto; }
+.mcp-page h1 { font-size: 24px; margin: 0 0 16px; display: flex; align-items: center; gap: 12px; }
+.mcp-page h2 { font-size: 16px; margin: 0 0 12px; }
+.mcp-page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.mcp-nav { display: flex; gap: 16px; margin-left: 12px; }
+.mcp-nav a { color: var(--text); text-decoration: none; font-size: 14px; }
+.mcp-nav a:hover { color: var(--accent); }
+.mcp-sub { color: var(--muted); font-size: 12px; }
+.mcp-table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.mcp-table th, .mcp-table td { padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
+.mcp-table th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
+.mcp-table .num { text-align: right; }
+.mcp-row-link { cursor: pointer; }
+.mcp-row-link:hover td { background: #16213a; }
+.mcp-status { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; padding: 2px 8px; border-radius: 999px; }
+.mcp-status-ok { background: #0f3b33; color: #5eead4; }
+.mcp-status-bad { background: #4a1d1d; color: #fca5a5; }
+.mcp-status-neutral { background: #1f2a44; color: var(--muted); }
+.mcp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-bottom: 16px; }
+.mcp-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; margin-bottom: 16px; }
+.mcp-grid .mcp-panel { margin-bottom: 0; }
+.mcp-dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+.mcp-dl dt { color: var(--muted); }
+.mcp-dl dd { margin: 0; word-break: break-word; }
+.mcp-form { display: flex; flex-direction: column; gap: 14px; max-width: 560px; }
+.mcp-panel.mcp-form { max-width: none; }
+.mcp-form label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.mcp-form input, .mcp-form select, .mcp-form textarea {
+  background: #0a1020; color: var(--text); border: 1px solid var(--border); border-radius: 8px;
+  padding: 9px 11px; font: inherit;
+}
+.mcp-form input:focus, .mcp-form select:focus, .mcp-form textarea:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: transparent; }
+.mcp-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.mcp-btn:disabled { opacity: .45; cursor: not-allowed; }
+.mcp-btn-danger { background: #dc2626; color: #fff; }
+.mcp-danger { border-color: #7f1d1d; }
+.mcp-problems { margin: 0; padding-left: 18px; color: var(--warn); font-size: 14px; }
+.mcp-errorbox { background: #2a1215; border: 1px solid #7f1d1d; color: #fecaca; border-radius: 8px; padding: 10px 12px; }
+.mcp-success { background: #0f2e29; border: 1px solid #115e59; color: #99f6e4; border-radius: 8px; padding: 10px 12px; }
+.mcp-note { background: #2a230f; border: 1px solid #854d0e; color: #fde68a; border-radius: 8px; padding: 10px 12px; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
+@media (max-width: 640px) {
+  .mcp-table th:nth-child(5), .mcp-table td:nth-child(5), .mcp-table th:nth-child(6), .mcp-table td:nth-child(6) { display: none; }
+}

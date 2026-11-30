@@ -1,3 +1,5 @@
+import { useCallback } from 'react'
+import { useAuth0 } from '@auth0/auth0-react'
 import { API_BASE } from './config'
 
 // Typed result instead of throwing, so every screen handles every outcome
@@ -6,28 +8,92 @@ export type ApiResult<T> =
   | { ok: true; data: T }
   | { ok: false; status: number; error: string; message: string }
 
-export async function apiGet<T>(path: string, token: string): Promise<ApiResult<T>> {
+export async function apiRequest<T>(method: string, path: string, token: string, body?: unknown): Promise<ApiResult<T>> {
   let res: Response
   try {
     res = await fetch(`${API_BASE}${path}`, {
-      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+      method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/json',
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
       credentials: 'omit', // bearer token only — no cookies, so no CSRF surface
     })
   } catch {
     return { ok: false, status: 0, error: 'network_error', message: 'Could not reach the MCP service.' }
   }
-  let body: any = null
-  try { body = await res.json() } catch { /* non-JSON (e.g. Nginx error page) */ }
-  if (res.ok) return { ok: true, data: body as T }
+  let data: any = null
+  try { data = await res.json() } catch { /* non-JSON (e.g. Nginx error page) */ }
+  if (res.ok) return { ok: true, data: data as T }
   return {
     ok: false,
     status: res.status,
-    error: typeof body?.error === 'string' ? body.error : 'http_error',
-    message: typeof body?.message === 'string' ? body.message : `Request failed (${res.status}).`,
+    error: typeof data?.error === 'string' ? data.error : 'http_error',
+    message: typeof data?.message === 'string' ? data.message : `Request failed (${res.status}).`,
   }
 }
 
+/** Back-compat for the Cycle 0 shell. */
+export function apiGet<T>(path: string, token: string) {
+  return apiRequest<T>('GET', path, token)
+}
+
+/** Authenticated API calls from components: gets a fresh token per call. */
+export function useApi() {
+  const { getAccessTokenSilently } = useAuth0()
+  return useCallback(
+    async <T,>(method: string, path: string, body?: unknown): Promise<ApiResult<T>> => {
+      let token: string | undefined
+      try { token = await getAccessTokenSilently() } catch { token = undefined }
+      if (!token) return { ok: false, status: 401, error: 'token_error', message: 'Your session has expired. Please sign in again.' }
+      return apiRequest<T>(method, path, token, body)
+    },
+    [getAccessTokenSilently]
+  )
+}
+
+// ── Shapes returned by apps/admin ──────────────────────────────
 export interface MeResponse {
   admin: { email: string }
   service: string
+}
+
+export const PLANS = ['starter', 'growth', 'scale', 'enterprise'] as const
+export type Plan = (typeof PLANS)[number]
+
+export interface Tenant {
+  id: string
+  name: string
+  slug: string
+  plan: string
+  status: 'active' | 'suspended' | string
+  max_users: number
+  primary_locale?: string
+  timezone?: string
+  created_at: string
+  updated_at?: string
+  user_count?: number
+}
+
+export interface TenantListResponse {
+  tenants: Tenant[]
+  operating_tenant_id: string | null
+}
+
+export interface TenantDetailResponse {
+  tenant: Tenant
+  users: { total: number; with_login: number; super_admins: number; hr_admins: number; last_login_at: string | null }
+  settings: {
+    lms_enabled: boolean
+    pms_enabled: boolean
+    gamification_enabled: boolean
+    ai_coaching_enabled: boolean
+    default_review_cycle: string
+    module_mode: string
+    default_methodology: string
+    hris_connected: boolean
+  } | null
+  is_operating_tenant: boolean
 }

@@ -1,18 +1,23 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useAuth0 } from '@auth0/auth0-react'
 import { apiGet, type ApiResult, type MeResponse } from './api'
+import { useRoute } from './router'
+import TenantList from './views/TenantList'
+import NewTenant from './views/NewTenant'
+import TenantDetail from './views/TenantDetail'
 
 // Kinalys MCP — Cycle 0 shell. Proves the full chain end to end:
 // staff login (kinalys-staff + role + MFA via the Auth0 Action) → MCP token →
 // apps/admin's five checks → an audited GET /me. Real MCP screens (tenants,
 // audit log, view-as, tickets) arrive in Cycles 1–4.
 
-function Shell({ children, email, onSignOut }: { children: ReactNode; email?: string; onSignOut?: () => void }) {
+function Shell({ children, email, onSignOut, nav }: { children: ReactNode; email?: string; onSignOut?: () => void; nav?: boolean }) {
   return (
     <div className="mcp">
       <header className="mcp-top">
         <img src="/kinalys-logo-white.png" alt="Kinalys" className="mcp-logo" />
         <span className="mcp-badge">MCP · Staff only</span>
+        {nav && <nav className="mcp-nav"><a href="#/tenants">Tenants</a></nav>}
         <span className="mcp-spacer" />
         {email && <span className="mcp-user">{email}</span>}
         {onSignOut && <button className="mcp-btn mcp-btn-ghost" onClick={onSignOut}>Sign out</button>}
@@ -107,16 +112,19 @@ export default function App() {
   }
 
   return (
-    <Shell email={me.data.admin.email} onSignOut={signOut}>
-      <Card title="Staff access verified">
-        <p>Signed in as <strong>{me.data.admin.email}</strong>.</p>
-        <ul className="mcp-checks">
-          <li>Staff login, role and MFA accepted by Auth0</li>
-          <li>MCP token accepted by the admin service (audience, client, claim, staff allowlist)</li>
-          <li>This check was written to the audit log</li>
-        </ul>
-        <p className="mcp-muted">Tenant management, audit viewer, support view-as and tickets are coming next.</p>
-      </Card>
+    <Shell email={me.data.admin.email} onSignOut={signOut} nav>
+      <Routed />
     </Shell>
   )
+}
+
+function Routed() {
+  const route = useRoute()
+  switch (route.name) {
+    case 'tenants': return <TenantList />
+    case 'tenant-new': return <NewTenant />
+    case 'tenant': return <TenantDetail id={route.id} />
+    default:
+      return <Card title="Page not found"><p><a href="#/tenants">Go to tenants</a></p></Card>
+  }
 }

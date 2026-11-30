@@ -95,3 +95,11 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fo
 @media (max-width: 640px) {
   .mcp-table th:nth-child(5), .mcp-table td:nth-child(5), .mcp-table th:nth-child(6), .mcp-table td:nth-child(6) { display: none; }
 }
+.mcp-list { margin: 4px 0 0; padding-left: 18px; font-size: 14px; }
+.mcp-progress { height: 8px; background: var(--border); border-radius: 999px; overflow: hidden; margin: 8px 0; }
+.mcp-progress > div { height: 100%; background: var(--accent); transition: width .3s; }
+.mcp-form .mcp-radio { flex-direction: row; align-items: flex-start; gap: 10px; }
+.mcp-form .mcp-radio input { margin-top: 3px; }
+a.mcp-btn { text-decoration: none; display: inline-block; }
+.mcp-page-head select { background: var(--bg, #0b1220); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
+.mcp-disabled { opacity: .45; pointer-events: none; }

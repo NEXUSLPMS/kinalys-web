@@ -5,6 +5,7 @@ import { useRoute } from './router'
 import TenantList from './views/TenantList'
 import NewTenant from './views/NewTenant'
 import TenantDetail from './views/TenantDetail'
+import ImportUsers from './views/ImportUsers'
 
 // Kinalys MCP — Cycle 0 shell. Proves the full chain end to end:
 // staff login (kinalys-staff + role + MFA via the Auth0 Action) → MCP token →
@@ -124,6 +125,7 @@ function Routed() {
     case 'tenants': return <TenantList />
     case 'tenant-new': return <NewTenant />
     case 'tenant': return <TenantDetail id={route.id} />
+    case 'tenant-import': return <ImportUsers id={route.id} />
     default:
       return <Card title="Page not found"><p><a href="#/tenants">Go to tenants</a></p></Card>
   }

@@ -1,20 +1,10 @@
 import { useState, useEffect, useRef } from 'react'
-import { getMyScorecard, getReviewCycles, apiClient } from '../api/client'
-import { colorForScore, labelForScore } from '../utils/bands'
+import { getMyScorecard, apiClient } from '../api/client'
+import { colorForScore } from '../utils/bands'
 
 interface Message {
   role: 'user' | 'assistant'
   content: string
-}
-
-interface KpiSummary {
-  name: string
-  weight_pct: number
-  target_value: number | null
-  actual_value: number | null
-  score: number | null
-  rag_status: string | null
-  status: string
 }
 
 export default function AICoaching() {
@@ -43,54 +33,15 @@ export default function AICoaching() {
     }
   }
 
-  function buildSystemPrompt(): string {
-    const liveKpis: KpiSummary[] = scorecard?.kpis?.filter((k: any) => k.status === 'live') || []
-    const cycle = scorecard?.cycle
-
-    const kpiSummary = liveKpis.map((k: KpiSummary) => {
-      const progress = k.target_value && k.actual_value !== null
-        ? ((k.actual_value / k.target_value) * 100).toFixed(1)
-        : null
-      return `- ${k.name}: Target ${k.target_value ?? 'not set'}, Actual ${k.actual_value ?? 'not yet entered'}, Score ${k.score !== null ? Number(k.score).toFixed(1) + '%' : 'pending'}, RAG ${k.rag_status?.toUpperCase() ?? 'unknown'}${progress ? `, Progress ${progress}%` : ''}`
-    }).join('\n')
-
-    const overallScore = scorecard?.calculated_score ?? null
-    // Single org-band source (utils/bands.ts KINALYS-BAND-SOURCE) — was 90/80.
-    const performanceBand = overallScore !== null
-      ? labelForScore(overallScore)
-      : 'Not yet scored'
-
-    return `You are Kinalys AI Coach — a warm, direct, and highly knowledgeable performance coach embedded in the Kinalys platform. You have access to this employee's live scorecard data and your job is to help them understand their performance, identify areas for improvement, and give specific actionable coaching.
-
-CURRENT SCORECARD DATA:
-Review Cycle: ${cycle?.name ?? 'Unknown'} (${cycle?.status ?? 'Unknown'})
-Overall Score: ${overallScore !== null ? overallScore + '%' : 'Not yet calculated'}
-Performance Band: ${performanceBand}
-
-LIVE KPIs:
-${kpiSummary || 'No live KPIs found for this cycle.'}
-
-YOUR COACHING APPROACH:
-- Be specific — reference the employee's actual KPI names, scores, and targets
-- Be direct but warm — do not hedge or give generic advice
-- Give concrete next steps — not abstract recommendations
-- When an employee asks about a KPI, explain what it means and how to improve it specifically
-- Flag RED KPIs immediately and give a clear recovery plan
-- Celebrate GREEN KPIs genuinely but briefly — focus on what is next
-- Never make up data — only reference what is in the scorecard above
-- Keep responses concise — 3-5 sentences unless the employee asks for more detail
-- If asked something outside your scope (HR policy, salary, etc.), politely redirect to their HR team
-
-START: When the conversation begins, give a brief, personalised scorecard summary and identify the single most important thing the employee should focus on today.`
-  }
+  // The coach's instructions are built on the server from the caller's own
+  // scorecard (kinalys-platform services/coachPrompt.ts). The browser sends
+  // only the conversation.
 
   async function startSession() {
     setSessionStarted(true)
     setLoading(true)
     try {
-      const systemPrompt = buildSystemPrompt()
       const response = await apiClient.post('/ai/coach', {
-        system: systemPrompt,
         messages: [{ role: 'user', content: 'Hello, I would like to review my performance.' }],
       })
       const assistantMessage = response.data.content || 'Hello! I am your Kinalys AI Coach. How can I help you today?'
@@ -115,9 +66,7 @@ START: When the conversation begins, give a brief, personalised scorecard summar
     setMessages(newMessages)
     setLoading(true)
     try {
-      const systemPrompt = buildSystemPrompt()
       const response = await apiClient.post('/ai/coach', {
-        system: systemPrompt,
         messages: newMessages,
       })
       const assistantMessage = response.data.content || 'I am having trouble responding right now. Please try again.'

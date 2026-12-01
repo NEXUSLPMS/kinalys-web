@@ -1,7 +1,7 @@
 import { useAuth0 } from '@auth0/auth0-react'
 import { useEffect, useState } from 'react'
 import { ViewAsProvider, useViewAs } from './contexts/ViewAs'
-import { setAuthToken, getMyProfile, getStatus, getDepartments, getDashboardStats, getMyAlerts, markAlertRead, markAllAlertsRead, getMyTalentPosition, getMyPip, acknowledgePip, getPrivacyStatus, TENANT_SUSPENDED_EVENT, ACCESS_REVOKED_EVENT, SESSION_REVOKED_EVENT } from './api/client'
+import { setAuthToken, getMyProfile, getDepartments, getDashboardStats, getMyAlerts, markAlertRead, markAllAlertsRead, getMyTalentPosition, getMyPip, acknowledgePip, getPrivacyStatus, TENANT_SUSPENDED_EVENT, ACCESS_REVOKED_EVENT, SESSION_REVOKED_EVENT } from './api/client'
 import { PrivacyAcknowledgementModal } from './components/PrivacyAcknowledgementModal'
 import TenantSuspended from './components/TenantSuspended'
 import Organisation from './pages/Organisation'
@@ -54,14 +54,6 @@ interface UserProfile {
   tenant: { id: string; name: string; plan: string }
 }
 
-interface ApiStatus {
-  api: string
-  database: string
-  auth0: string
-  sprint: string
-  tables: string[]
-}
-
 function LoginPage() {
   const { loginWithRedirect, isLoading, error } = useAuth0()
   return (
@@ -106,7 +98,6 @@ function Dashboard() {
   const { isViewAs, targetName, nonce: viewAsNonce, exit: exitViewAs } = useViewAs()
   const toast = useToast()
   const [profile, setProfile] = useState<UserProfile | null>(null)
-  const [status, setStatus] = useState<ApiStatus | null>(null)
   const [departments, setDepartments] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [tenantSuspended, setTenantSuspended] = useState(false)
@@ -146,7 +137,7 @@ function Dashboard() {
 
         // Phase 2: only now dispatch the parallel data calls — every one carries the
         // bearer header set in Phase 1.
-        const [statusData, profileData, deptData, statsData, talentData, alertsData, pipData, privacyData] = await Promise.allSettled([getStatus(), getMyProfile(), getDepartments(), getDashboardStats(), getMyTalentPosition(), getMyAlerts(), getMyPip(), getPrivacyStatus()])
+        const [profileData, deptData, statsData, talentData, alertsData, pipData, privacyData] = await Promise.allSettled([getMyProfile(), getDepartments(), getDashboardStats(), getMyTalentPosition(), getMyAlerts(), getMyPip(), getPrivacyStatus()])
 
         // View-as: if the target's profile can't be loaded, NEVER keep showing
         // the viewer's own (cached) screens under a "viewing as" banner —
@@ -858,22 +849,6 @@ function Dashboard() {
               </div>
             </div>
 
-            {status && (
-              <div className="k-card">
-                <div className="k-card-header"><div className="k-card-title">⚡ System Status</div><span className="k-pill green">All systems operational</span></div>
-                <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
-                  <span className="k-pill green">● API: {status.api}</span>
-                  <span className="k-pill green">● Database: {status.database}</span>
-                  <span className="k-pill green">● Auth0: {status.auth0}</span>
-                  <span className="k-pill ai">● {status.sprint}</span>
-                </div>
-                <div style={{ marginTop: '12px', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                  {status.tables?.map((table: string) => (
-                    <span key={table} style={{ fontSize: '11px', fontFamily: 'var(--k-font-mono)', background: 'var(--k-bg-page)', padding: '2px 8px', borderRadius: 'var(--k-radius-sm)', color: 'var(--k-text-muted)', border: '1px solid var(--k-border-default)' }}>{table}</span>
-                  ))}
-                </div>
-              </div>
-            )}
 
           </div>
         )}

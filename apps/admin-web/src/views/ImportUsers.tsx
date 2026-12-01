@@ -85,6 +85,12 @@ export default function ImportUsers({ id }: { id: string }) {
           <div className="mcp-progress" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><div style={{ width: `${pct}%` }} /></div>
           {!run.finished && <p className="mcp-sub">Keep this page open until it finishes. If it is interrupted, upload the same file again — users already created are skipped.</p>}
           {run.stopped && <p className="mcp-note" role="alert">Stopped: {run.stopped}</p>}
+          {run.finished && preview && preview.summary.errors > 0 && (
+            <p className="mcp-note" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+              <span>{preview.summary.errors} row(s) with errors were skipped. Fix them and upload just that file.</span>
+              <button className="mcp-btn mcp-btn-ghost" type="button" onClick={() => downloadErrorRows(preview)}>Download rows with errors</button>
+            </p>
+          )}
           <dl className="mcp-dl" style={{ marginTop: 12 }}>
             <dt>Created</dt><dd>{count('created')}{sendInvites ? ` (invites sent: ${run.results.filter((r) => r.invite?.sent).length})` : ' (no invites sent)'}</dd>
             <dt>Already existed</dt><dd>{count('skipped_exists')}</dd>
@@ -153,6 +159,16 @@ export default function ImportUsers({ id }: { id: string }) {
             <div className="mcp-errorbox" role="alert" style={{ marginBottom: 16 }}>
               <strong>Can’t import yet</strong>
               <ul className="mcp-list">{preview.blockers.map((b) => <li key={b}>{b}</li>)}</ul>
+              {preview.summary.errors > 0 && (
+                <button className="mcp-btn mcp-btn-ghost" type="button" style={{ marginTop: 8 }} onClick={() => downloadErrorRows(preview)}>Download rows with errors</button>
+              )}
+            </div>
+          )}
+
+          {preview.can_import && preview.summary.errors > 0 && (
+            <div className="mcp-note" role="status" style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+              <span>{preview.warnings?.[0] ?? `${preview.summary.errors} row(s) have errors and will be skipped.`}</span>
+              <button className="mcp-btn mcp-btn-ghost" type="button" onClick={() => downloadErrorRows(preview)}>Download rows with errors</button>
             </div>
           )}
 
@@ -166,6 +182,7 @@ export default function ImportUsers({ id }: { id: string }) {
               <div className="mcp-actions">
                 <button className="mcp-btn" type="button" onClick={start}>
                   Create {preview.summary.ready} user{preview.summary.ready === 1 ? '' : 's'}{sendInvites ? ' and send invites' : ''}
+                  {preview.summary.errors > 0 ? ` (skip ${preview.summary.errors} with errors)` : ''}
                 </button>
               </div>
             </div>
@@ -237,6 +254,30 @@ function ResultTable({ results }: { results: ImportRowResult[] }) {
       </table>
     </div>
   )
+}
+
+// The rows with errors, in template format plus an Errors column (ignored on
+// re-upload — columns are matched by header), so only those need fixing.
+const TEMPLATE_HEADERS = ['Full Name', 'Email', 'Role', 'Department', 'Designation', 'Manager Email', 'Employee ID', 'Employment Status']
+function csvCell(v: string) {
+  // Neutralise spreadsheet formulas (CSV injection) and quote when needed.
+  const safe = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v
+  return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
+}
+function downloadErrorRows(preview: ImportPreview) {
+  const rows = preview.rows.filter((r) => r.status === 'error')
+  const lines = [[...TEMPLATE_HEADERS, 'Errors'].join(',')]
+  for (const r of rows) {
+    lines.push([r.full_name, r.email, r.role, r.department, r.designation, r.manager_email ?? '', r.employee_id ?? '',
+      r.employment_status, r.errors.join('; ')].map((v) => csvCell(String(v ?? ''))).join(','))
+  }
+  const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = preview.filename.replace(/\.(xlsx|csv)$/i, '') + '_rows_with_errors.csv'
+  document.body.appendChild(a); a.click(); a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 function toBase64(file: File): Promise<string> {

@@ -166,6 +166,7 @@ export interface ImportPreview {
   rows: PreviewRow[]
   can_import: boolean
   blockers: string[]
+  warnings?: string[]
   batch_size: number
 }
 export type ImportOutcome = 'created' | 'skipped_exists' | 'failed' | 'not_processed'

@@ -1,18 +1,21 @@
 import { useEffect, useState } from 'react'
 
-// Minimal hash router: #/tenants, #/tenants/new, #/tenants/<uuid>, #/tenants/<uuid>/import.
+// Minimal hash router: #/tenants, #/tenants/new, #/tenants/<uuid>, #/tenants/<uuid>/import, #/audit?filters.
 // Hash-based so Nginx needs nothing special and Back / Reload / bookmarks work.
 export type Route =
   | { name: 'tenants' }
   | { name: 'tenant-new' }
   | { name: 'tenant'; id: string }
   | { name: 'tenant-import'; id: string }
+  | { name: 'audit'; query: Record<string, string> }
   | { name: 'not-found' }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export function parse(hash: string): Route {
-  const path = hash.replace(/^#/, '') || '/tenants'
+  const [rawPath, rawQuery = ''] = (hash.replace(/^#/, '') || '/tenants').split('?')
+  const path = rawPath || '/tenants'
+  if (path === '/audit') return { name: 'audit', query: Object.fromEntries(new URLSearchParams(rawQuery)) }
   if (path === '/' || path === '/tenants') return { name: 'tenants' }
   if (path === '/tenants/new') return { name: 'tenant-new' }
   const m = path.match(/^\/tenants\/([^/]+)$/)

@@ -173,3 +173,27 @@ export type ImportOutcome = 'created' | 'skipped_exists' | 'failed' | 'not_proce
 export interface ImportRowResult { row_number: number; email: string; outcome: ImportOutcome; error?: string; message?: string; invite?: { sent: boolean } }
 export interface ImportCommitResponse { results: ImportRowResult[]; stopped: { error: string; message: string } | null }
 export interface InvitePendingResponse { sent: number; failed: number; remaining: number }
+
+// ── Audit log (Cycle 2) ────────────────────────────────────────
+export interface AuditEntry {
+  id: string
+  created_at: string
+  tenant_id: string | null
+  tenant_name: string | null
+  tenant_slug: string | null
+  actor_type: 'user' | 'platform_admin' | 'system'
+  actor_id: string | null
+  actor_name: string | null
+  actor_email: string | null
+  actor_role: string | null
+  action: string
+  label: string
+  category: string
+  entity_type: string | null
+  entity_id: string | null
+  before_state: Record<string, unknown> | null
+  after_state: Record<string, unknown> | null
+  ip_address: string | null
+}
+export interface AuditPage { entries: AuditEntry[]; next: { before_ts: string; before_id: string } | null }
+export interface AuditCatalog { categories: string[]; actions: { action: string; label: string; category: string }[] }

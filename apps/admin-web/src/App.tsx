@@ -6,6 +6,7 @@ import TenantList from './views/TenantList'
 import NewTenant from './views/NewTenant'
 import TenantDetail from './views/TenantDetail'
 import ImportUsers from './views/ImportUsers'
+import AuditLog from './views/AuditLog'
 
 // Kinalys MCP — Cycle 0 shell. Proves the full chain end to end:
 // staff login (kinalys-staff + role + MFA via the Auth0 Action) → MCP token →
@@ -18,7 +19,7 @@ function Shell({ children, email, onSignOut, nav }: { children: ReactNode; email
       <header className="mcp-top">
         <img src="/kinalys-logo-white.png" alt="Kinalys" className="mcp-logo" />
         <span className="mcp-badge">MCP · Staff only</span>
-        {nav && <nav className="mcp-nav"><a href="#/tenants">Tenants</a></nav>}
+        {nav && <nav className="mcp-nav"><a href="#/tenants">Tenants</a><a href="#/audit">Audit</a></nav>}
         <span className="mcp-spacer" />
         {email && <span className="mcp-user">{email}</span>}
         {onSignOut && <button className="mcp-btn mcp-btn-ghost" onClick={onSignOut}>Sign out</button>}
@@ -126,6 +127,7 @@ function Routed() {
     case 'tenant-new': return <NewTenant />
     case 'tenant': return <TenantDetail id={route.id} />
     case 'tenant-import': return <ImportUsers id={route.id} />
+    case 'audit': return <AuditLog query={route.query} />
     default:
       return <Card title="Page not found"><p><a href="#/tenants">Go to tenants</a></p></Card>
   }

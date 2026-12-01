@@ -35,6 +35,7 @@ export default function TenantDetail({ id }: { id: string }) {
       <p><a href="#/tenants">← Tenants</a></p>
       <div className="mcp-page-head">
         <h1>{tenant.name} <StatusBadge status={tenant.status} /></h1>
+        <a className="mcp-btn mcp-btn-ghost" href={`#/audit?tenant_id=${tenant.id}`}>Activity</a>
       </div>
       {is_operating_tenant && <p className="mcp-note">This is the Kinalys operating tenant. It cannot be suspended from MCP.</p>}
       {notice && <p className="mcp-success" role="status">{notice}</p>}

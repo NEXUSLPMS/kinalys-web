@@ -103,3 +103,17 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fo
 a.mcp-btn { text-decoration: none; display: inline-block; }
 .mcp-page-head select { background: var(--bg, #0b1220); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
 .mcp-disabled { opacity: .45; pointer-events: none; }
+.mcp-filters { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: flex-end; }
+.mcp-filters label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted, #9aa5b1); min-width: 150px; }
+.mcp-filters select, .mcp-filters input[type=text], .mcp-filters input:not([type]), .mcp-filters input[type=date] {
+  background: var(--bg, #0b1220); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; font-size: 14px; }
+.mcp-filters .mcp-check { flex-direction: row; align-items: center; min-width: 0; color: var(--text); }
+.mcp-table-click tbody tr { cursor: pointer; }
+.mcp-table-click tbody tr:hover, .mcp-row-open { background: rgba(20, 184, 166, 0.08); }
+.mcp-row-changed td { background: rgba(245, 158, 11, 0.08); }
+.mcp-nowrap { white-space: nowrap; }
+.mcp-badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 4px; background: #f59e0b; color: #111; margin-right: 4px; }
+.mcp-drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100%); background: var(--panel, #111a2b); border-left: 1px solid var(--border);
+  padding: 20px; overflow-y: auto; box-shadow: -12px 0 32px rgba(0,0,0,.35); z-index: 20; }
+.mcp-drawer code { font-size: 12px; word-break: break-all; }
+.mcp-raw { background: var(--bg, #0b1220); border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-size: 12px; overflow-x: auto; }

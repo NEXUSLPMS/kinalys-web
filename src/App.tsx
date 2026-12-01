@@ -757,7 +757,7 @@ function Dashboard() {
                       <div>
                         <div className="k-stat-label">Learning Hours</div>
                         <div className="k-stat-value">{dashStats?.completed_hours ?? '-'}</div>
-                        <div className="k-stat-trend">{dashStats?.learning_pct > 0 ? `${dashStats.learning_pct}% of target` : 'No target set'}</div>
+                        <div className="k-stat-trend">{dashStats ? `${dashStats.learning_pct ?? 0}% of ${dashStats.learning_target} hrs` : '-'}</div>
                       </div>
                       <StatRing
                         value={dashStats?.learning_pct ?? 0}
@@ -768,10 +768,10 @@ function Dashboard() {
                       <div>
                         <div className="k-stat-label">Pending KPIs</div>
                         <div className="k-stat-value">{dashStats?.pending_kpis ?? '-'}</div>
-                        <div className="k-stat-trend">{dashStats?.pending_kpis > 0 ? 'Awaiting approval' : 'All approved'}</div>
+                        <div className="k-stat-trend">{dashStats?.pending_kpis > 0 ? 'Awaiting approval' : dashStats?.total_kpis > 0 ? 'All approved' : 'No KPIs this cycle'}</div>
                       </div>
                       <StatRing
-                        value={dashStats?.pending_kpis > 0 ? Math.min(100, dashStats.pending_kpis * 10) : 100}
+                        value={dashStats?.pending_kpis > 0 ? Math.min(100, dashStats.pending_kpis * 10) : dashStats?.total_kpis > 0 ? 100 : 0}
                         color={dashStats?.pending_kpis > 0 ? 'var(--k-ai-solid)' : 'var(--k-success-text)'}
                       />
                     </div>
@@ -793,7 +793,7 @@ function Dashboard() {
                 {dashStats?.learning_pct >= 100 && <span className="k-pill lms">TARGET HIT — BONUS ACTIVE</span>}
                 {dashStats?.learning_pct < 100 && dashStats?.learning_pct > 0 && <span className="k-pill amber">{dashStats.learning_pct}% COMPLETE</span>}
               </div>
-              <div className="k-lms-progress"><div className="k-lms-progress-fill" style={{ width: `${dashStats?.learning_pct ?? 0, 100}%` }}/></div>
+              <div className="k-lms-progress"><div className="k-lms-progress-fill" style={{ width: `${Math.min(dashStats?.learning_pct ?? 0, 100)}%` }}/></div>
               <div style={{ display: 'flex', justifyContent: 'flex-start', fontSize: '12px', opacity: 0.8, flexWrap: 'wrap', gap: '8px', width: '100%' }}>
                 <span>{dashStats?.completed_hours ?? 0} hrs achieved</span>
                 <span>{dashStats?.learning_pct ?? 0}% of target</span>
@@ -818,7 +818,7 @@ function Dashboard() {
                       ].map(([label, value]) => (
                         <tr key={label} style={{ borderBottom: '1px solid var(--k-border-default)' }}>
                           <td style={{ padding: '8px 0', color: 'var(--k-text-muted)', width: '40%' }}>{label}</td>
-                          <td style={{ padding: '8px 0', fontWeight: 500, color: 'var(--k-text-primary)', textTransform: 'capitalize' }}>{value}</td>
+                          <td style={{ padding: '8px 0', fontWeight: 500, color: 'var(--k-text-primary)', textTransform: label === 'Email' || label === 'Name' ? 'none' : 'capitalize' }}>{value}</td>
                         </tr>
                       ))}
                     </tbody>

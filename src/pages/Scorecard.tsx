@@ -217,16 +217,9 @@ async function submitProposal() {
   const pendingKpis = myScorecard?.kpis?.filter((k: any) => ['pending_manager', 'pending_hr', 'draft'].includes(k.status)) || []
   const rejectedKpis = myScorecard?.kpis?.filter((k: any) => k.status === 'rejected') || []
 
-  // Recalculate overall score from current KPI state
-  const totalWeight = liveKpis.reduce((sum: number, k: any) => sum + Number(k.weight_pct), 0)
-  const calculatedScore = totalWeight > 0 && liveKpis.some((k: any) => k.score !== null)
-    ? liveKpis.reduce((sum: number, k: any) => {
-        if (k.score !== null) {
-          return sum + (Number(k.score) * Number(k.weight_pct))
-        }
-        return sum
-      }, 0) / totalWeight
-    : myScorecard?.calculated_score || 0
+  // Overall score comes from the API (one scoring path, services/scoring.ts);
+  // null means nothing is scorable yet. The unused inline recompute was removed.
+  const overall: number | null = myScorecard?.calculated_score ?? null
 
   if (loading) return (
     <div className="k-page">
@@ -297,18 +290,18 @@ async function submitProposal() {
               <div className="k-stat-card accent" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <div>
                   <div className="k-stat-label">Overall Score</div>
-                  <div className="k-stat-value" style={{ color: getScoreColor(myScorecard?.calculated_score) }}>
-                    {myScorecard?.calculated_score ?? '—'}%
+                  <div className="k-stat-value" style={{ color: getScoreColor(overall) }}>
+                    {overall !== null ? `${overall}%` : '\u2014'}
                   </div>
                   <div className="k-stat-trend">
-                    {myScorecard?.calculated_score > 0
-                      ? bandForScore(myScorecard.calculated_score) === 'green' ? '🟢 High Performance'
-                        : bandForScore(myScorecard.calculated_score) === 'amber' ? '🟡 Medium Performance'
-                        : '🔴 Needs Improvement'
+                    {overall !== null
+                      ? bandForScore(overall) === 'green' ? '\u{1F7E2} High Performance'
+                        : bandForScore(overall) === 'amber' ? '\u{1F7E1} Medium Performance'
+                        : '\u{1F534} Needs Improvement'
                       : 'No score yet'}
                   </div>
                 </div>
-                <StatRing value={myScorecard?.calculated_score ?? 0} color={getScoreColor(myScorecard?.calculated_score)} />
+                <StatRing value={overall ?? 0} color={getScoreColor(overall)} />
               </div>
               <div className="k-stat-card green">
                 <div className="k-stat-label">Live KPIs</div>

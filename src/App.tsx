@@ -36,6 +36,7 @@ import PredictiveAnalysis from './pages/PredictiveAnalysis'
 import Recommendations from './pages/Recommendations'
 import StatRing from './components/StatRing'
 import PipCheckins from './pages/PipCheckins'
+import AuditLog from './pages/AuditLog'
 import ErrorBoundary from './components/ErrorBoundary'
 import { ToastProvider, useToast } from './contexts/ToastContext'
 import { bandForScore, colorForScore } from './utils/bands'
@@ -256,6 +257,7 @@ function Dashboard() {
       settings:      ['super_admin','hr_admin'],
       predictive:    ['super_admin','hr_admin','executive','leadership','manager'],
       hrflags:       ['super_admin','hr_admin'],
+      auditlog:      ['super_admin','hr_admin'],
       departures:    ['super_admin','hr_admin','executive'],
       pip_checkins:  ['super_admin','hr_admin','manager','team_lead'],
 
@@ -383,6 +385,7 @@ function Dashboard() {
               {canSee('cycles') && <button type="button" className={`k-nav-item ${activeNav === 'cycles' ? 'active' : ''}`} onClick={() => setActiveNav('cycles')}>Review Cycles</button>}
               {canSee('hrflags') && <button type="button" className={`k-nav-item ${activeNav === 'hrflags' ? 'active' : ''}`} onClick={() => setActiveNav('hrflags')}>Flags Inbox</button>}
               {canSee('hrflags') && <button type="button" className={`k-nav-item ${activeNav === 'flaghistory' ? 'active' : ''}`} onClick={() => setActiveNav('flaghistory')}>Flag History</button>}
+              {canSee('auditlog') && <button type="button" className={`k-nav-item ${activeNav === 'auditlog' ? 'active' : ''}`} onClick={() => setActiveNav('auditlog')}>Audit Log</button>}
               {canSee('departures') && <button type="button" className={`k-nav-item ${activeNav === 'departures' ? 'active' : ''}`} onClick={() => setActiveNav('departures')}>Departures Inbox</button>}
                </>}
           </div>
@@ -413,9 +416,9 @@ function Dashboard() {
             </button>
             {!collapsedSections['platform'] && <>
               <button type="button" className={`k-nav-item ${activeNav === 'hradmin' ? 'active' : ''}`} onClick={() => setActiveNav('hradmin')}>HR Admin Management</button>
-              {/* Audit Log, Add-on Management and Organisation Setup had menu items
-                  but no page (they silently showed the dashboard). Hidden until built;
-                  a tenant Audit Log page is on the roadmap (decision 1 Dec 2026). */}
+              {/* Add-on Management and Organisation Setup had menu items but no page
+                  (they silently showed the dashboard). Hidden until built. Audit Log
+                  now lives under Management (HR admins + super admins). */}
             </>}
           </div>
         )}
@@ -484,6 +487,8 @@ function Dashboard() {
           <SixSigmaReport />
           ) : activeNav === 'hradmin' ? (
           <HrAdminManagement />
+          ) : activeNav === 'auditlog' && canSee('auditlog') ? (
+          <AuditLog />
           ) : activeNav === 'predictive' ? (
           <PredictiveAnalysis onNavigate={(target) => setActiveNav(target)} />
           ) : activeNav === 'hrflags' ? (

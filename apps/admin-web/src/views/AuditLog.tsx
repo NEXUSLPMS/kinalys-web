@@ -199,7 +199,8 @@ function Detail({ e, onClose, onHistory }: { e: AuditEntry; onClose: () => void;
       </dl>
       <h3>Details</h3>
       {keys.length === 0 ? <p className="mcp-muted">No details recorded for this event.</p> : (
-        <table className="mcp-table">
+        <table className="mcp-table mcp-diff">
+          <colgroup><col className="mcp-diff-field" /><col /><col /></colgroup>
           <thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead>
           <tbody>
             {keys.map((k) => {

@@ -115,5 +115,12 @@ a.mcp-btn { text-decoration: none; display: inline-block; }
 .mcp-badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 4px; background: #f59e0b; color: #111; margin-right: 4px; }
 .mcp-drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100%); background: var(--panel, #111a2b); border-left: 1px solid var(--border);
   padding: 20px; overflow-y: auto; box-shadow: -12px 0 32px rgba(0,0,0,.35); z-index: 20; }
-.mcp-drawer code { font-size: 12px; word-break: break-all; }
+.mcp-drawer { overflow-x: hidden; }
+.mcp-drawer code { font-size: 12px; overflow-wrap: anywhere; }
+/* Before/after table: fixed layout so long values wrap inside the drawer (no
+   sideways scroll); field names wrap only at word boundaries, never mid-word. */
+.mcp-diff { table-layout: fixed; }
+.mcp-diff .mcp-diff-field { width: 38%; }
+.mcp-diff td { overflow-wrap: anywhere; }
+.mcp-diff td:first-child code { overflow-wrap: break-word; word-break: normal; }
 .mcp-raw { background: var(--bg, #0b1220); border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-size: 12px; overflow-x: auto; }

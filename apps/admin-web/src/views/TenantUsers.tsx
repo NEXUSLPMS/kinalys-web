@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { useApi, PROVISIONABLE_ROLES, type ApiResult, type Tenant, type TenantUser, type TenantUsersResponse, type ProvisionResponse } from '../api'
+import { useApi, PROVISIONABLE_ROLES, type ApiResult, type Tenant, type TenantUser, type TenantUsersResponse, type ProvisionResponse, type InvitePendingResponse } from '../api'
 import { fmtDate, titleCase } from '../format'
 import { ErrorBox } from './ui'
 
@@ -8,9 +8,9 @@ type Fail = Extract<ApiResult<unknown>, { ok: false }>
 const ROLE_LABEL: Record<string, string> = { super_admin: 'Super admin', hr_admin: 'HR admin' }
 const roleLabel = (r: string) => ROLE_LABEL[r] ?? titleCase(r)
 
-// Admin users of a tenant. MCP creates ADMINS only (super_admin / hr_admin);
-// they then add their own employees in the customer app. Nobody at Kinalys
-// sets a password: the user gets a "set your password" email.
+// Users of a tenant. "Add admin user" creates one super_admin / hr_admin;
+// "Bulk upload" imports employees from the Kinalys template. Nobody at Kinalys
+// sets a password: each user gets a "set your password" email (now or later).
 export default function TenantUsers({ tenant, onChanged }: { tenant: Tenant; onChanged: () => void }) {
   const api = useApi()
   const [res, setRes] = useState<ApiResult<TenantUsersResponse> | null>(null)
@@ -25,21 +25,55 @@ export default function TenantUsers({ tenant, onChanged }: { tenant: Tenant; onC
   const active = tenant.status === 'active'
   const count = res?.ok ? res.data.users.length : 0
   const atLimit = count >= tenant.max_users
+  const pending = res?.ok ? res.data.users.filter((u) => u.has_login && !u.last_login_at && u.invited === false).length : 0
+  const [inviting, setInviting] = useState(false)
+  const [inviteProgress, setInviteProgress] = useState('')
+
+  async function sendPending() {
+    setInviting(true); setNotice(null)
+    let sent = 0, failed = 0
+    for (;;) {
+      const r = await api<InvitePendingResponse>('POST', `/tenants/${tenant.id}/users/invite-pending`)
+      if (!r.ok) { setNotice({ ok: false, text: `${r.message} (${r.error}). ${sent} invite(s) sent before the error.` }); break }
+      sent += r.data.sent; failed += r.data.failed
+      setInviteProgress(`${sent} sent`)
+      // Stop when done, or when a round sends nothing (all remaining failed — don't loop on them).
+      if (r.data.remaining === 0 || r.data.sent === 0) {
+        setNotice(failed
+          ? { ok: false, text: `${sent} invitation(s) sent; ${failed} could not be sent. Try again shortly.` }
+          : { ok: true, text: `${sent} invitation(s) sent. Recorded in the audit log.` })
+        break
+      }
+    }
+    setInviting(false); setInviteProgress('')
+    load()
+  }
 
   return (
     <div className="mcp-panel">
       <div className="mcp-page-head">
         <h2>Users</h2>
         {!adding && (
-          <button className="mcp-btn" onClick={() => { setAdding(true); setNotice(null) }} disabled={!active || atLimit || !res?.ok}
-            title={!active ? 'Re-enable the tenant first' : atLimit ? 'Raise the user limit first' : undefined}>
-            Add admin user
-          </button>
+          <div className="mcp-actions">
+            <a className={`mcp-btn mcp-btn-ghost${!active ? ' mcp-disabled' : ''}`} href={active ? `#/tenants/${tenant.id}/import` : undefined}
+              aria-disabled={!active}>Bulk upload</a>
+            <button className="mcp-btn" onClick={() => { setAdding(true); setNotice(null) }} disabled={!active || atLimit || !res?.ok}>
+              Add admin user
+            </button>
+          </div>
         )}
       </div>
       {!active && <p className="mcp-muted">This tenant is suspended — users cannot be added or invited until it is re-enabled.</p>}
       {active && atLimit && res?.ok && <p className="mcp-muted">At the user limit ({tenant.max_users}). Raise it under “Edit” to add more.</p>}
       {notice && <p className={notice.ok ? 'mcp-success' : 'mcp-note'} role="status">{notice.text}</p>}
+      {res?.ok && active && pending > 0 && (
+        <div className="mcp-note" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 12 }}>
+          <span>{pending} user{pending === 1 ? ' has' : 's have'} a login but no invitation yet.</span>
+          <button className="mcp-btn" onClick={sendPending} disabled={inviting}>
+            {inviting ? `Sending… ${inviteProgress}` : `Send ${pending} pending invite${pending === 1 ? '' : 's'}`}
+          </button>
+        </div>
+      )}
 
       {adding && (
         <AddAdminForm tenant={tenant}

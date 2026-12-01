@@ -109,6 +109,7 @@ export interface TenantUser {
   has_login: boolean
   last_login_at: string | null
   created_at: string
+  invited?: boolean
 }
 
 export interface TenantUsersResponse {
@@ -119,3 +120,55 @@ export interface ProvisionResponse {
   user: { id: string; full_name: string; email: string; role: string }
   invite: { sent: boolean; message?: string }
 }
+
+/** Authenticated file download (e.g. the import template) — saves via a temporary link. */
+export function useDownload() {
+  const { getAccessTokenSilently } = useAuth0()
+  return useCallback(async (path: string, filename: string): Promise<ApiResult<null>> => {
+    let token: string | undefined
+    try { token = await getAccessTokenSilently() } catch { token = undefined }
+    if (!token) return { ok: false, status: 401, error: 'token_error', message: 'Your session has expired. Please sign in again.' }
+    let res: Response
+    try {
+      res = await fetch(`${API_BASE}${path}`, { headers: { Authorization: `Bearer ${token}` }, credentials: 'omit' })
+    } catch {
+      return { ok: false, status: 0, error: 'network_error', message: 'Could not reach the MCP service.' }
+    }
+    if (!res.ok) return { ok: false, status: res.status, error: 'http_error', message: `Download failed (${res.status}).` }
+    const url = URL.createObjectURL(await res.blob())
+    const a = document.createElement('a')
+    a.href = url; a.download = filename
+    document.body.appendChild(a); a.click(); a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    return { ok: true, data: null }
+  }, [getAccessTokenSilently])
+}
+
+// ── Bulk upload ────────────────────────────────────────────────
+export interface ImportRow {
+  row_number: number
+  full_name: string
+  email: string
+  role: string
+  department: string
+  designation: string
+  manager_email: string | null
+  employee_id: string | null
+  employment_status: string
+}
+export interface PreviewRow extends ImportRow { status: 'ready' | 'exists' | 'error'; errors: string[] }
+export interface ImportPreview {
+  filename: string
+  summary: { total: number; ready: number; exists: number; errors: number }
+  limit: { current: number; max: number; after: number }
+  new_departments: string[]
+  new_designations: string[]
+  rows: PreviewRow[]
+  can_import: boolean
+  blockers: string[]
+  batch_size: number
+}
+export type ImportOutcome = 'created' | 'skipped_exists' | 'failed' | 'not_processed'
+export interface ImportRowResult { row_number: number; email: string; outcome: ImportOutcome; error?: string; message?: string; invite?: { sent: boolean } }
+export interface ImportCommitResponse { results: ImportRowResult[]; stopped: { error: string; message: string } | null }
+export interface InvitePendingResponse { sent: number; failed: number; remaining: number }

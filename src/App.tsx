@@ -413,9 +413,9 @@ function Dashboard() {
             </button>
             {!collapsedSections['platform'] && <>
               <button type="button" className={`k-nav-item ${activeNav === 'hradmin' ? 'active' : ''}`} onClick={() => setActiveNav('hradmin')}>HR Admin Management</button>
-              <button type="button" className={`k-nav-item ${activeNav === 'auditlog' ? 'active' : ''}`} onClick={() => setActiveNav('auditlog')}>Audit Log</button>
-              <button type="button" className={`k-nav-item ${activeNav === 'addons' ? 'active' : ''}`} onClick={() => setActiveNav('addons')}>Add-on Management</button>
-              <button type="button" className={`k-nav-item ${activeNav === 'orgsetup' ? 'active' : ''}`} onClick={() => setActiveNav('orgsetup')}>Organisation Setup</button>
+              {/* Audit Log, Add-on Management and Organisation Setup had menu items
+                  but no page (they silently showed the dashboard). Hidden until built;
+                  a tenant Audit Log page is on the roadmap (decision 1 Dec 2026). */}
             </>}
           </div>
         )}

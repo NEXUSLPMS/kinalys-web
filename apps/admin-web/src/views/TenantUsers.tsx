@@ -94,7 +94,7 @@ export default function TenantUsers({ tenant, onChanged }: { tenant: Tenant; onC
       )}
       {res?.ok && res.data.users.length > 0 && (
         <table className="mcp-table">
-          <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Last login</th><th></th></tr></thead>
+          <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Last active</th><th></th></tr></thead>
           <tbody>
             {res.data.users.map((u) => (
               <UserRow key={u.id} tenantId={tenant.id} user={u} canInvite={active}

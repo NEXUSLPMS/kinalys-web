@@ -58,7 +58,7 @@ export default function TenantDetail({ id }: { id: string }) {
             <dt>With a login</dt><dd>{users.with_login}</dd>
             <dt>Super admins</dt><dd>{users.super_admins}</dd>
             <dt>HR admins</dt><dd>{users.hr_admins}</dd>
-            <dt>Last login</dt><dd>{fmtDate(users.last_login_at)}</dd>
+            <dt>Last active</dt><dd>{fmtDate(users.last_login_at)}</dd>
           </dl>
         </div>
         <div className="mcp-panel">

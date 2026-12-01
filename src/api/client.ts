@@ -27,12 +27,23 @@ export const apiClient = axios.create({
 // route once a tenant is suspended. Rather than every page failing its own way,
 // signal the app once; App.tsx swaps the whole UI for the suspended screen.
 export const TENANT_SUSPENDED_EVENT = 'kinalys:tenant-suspended'
+// The user's own access was removed (HR set them departed/suspended): 403 access_revoked.
+export const ACCESS_REVOKED_EVENT = 'kinalys:access-revoked'
+// Their sessions were revoked (sign out everywhere): 401 token_revoked -> sign in again.
+export const SESSION_REVOKED_EVENT = 'kinalys:session-revoked'
 
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error?.response?.status === 403 && error?.response?.data?.error === 'tenant_suspended') {
+    const code = error?.response?.data?.error
+    if (error?.response?.status === 403 && code === 'tenant_suspended') {
       window.dispatchEvent(new CustomEvent(TENANT_SUSPENDED_EVENT))
+    }
+    if (error?.response?.status === 403 && code === 'access_revoked') {
+      window.dispatchEvent(new CustomEvent(ACCESS_REVOKED_EVENT))
+    }
+    if (error?.response?.status === 401 && code === 'token_revoked') {
+      window.dispatchEvent(new CustomEvent(SESSION_REVOKED_EVENT))
     }
     return Promise.reject(error)
   }

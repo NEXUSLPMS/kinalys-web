@@ -27,7 +27,13 @@ export default function AICoaching() {
       const data = await getMyScorecard()
       setScorecard(data)
     } catch (err: any) {
-      setError(err.message)
+      // No active review cycle is a normal state, not an error: the scorecard
+      // panel already says so, and the coach is told the same on the server.
+      if (err?.response?.status === 404 && err?.response?.data?.error === 'no_active_cycle') {
+        setScorecard(null)
+      } else {
+        setError('Could not load your scorecard. Please try again.')
+      }
     } finally {
       setScorecardLoading(false)
     }
@@ -40,6 +46,7 @@ export default function AICoaching() {
   async function startSession() {
     setSessionStarted(true)
     setLoading(true)
+    setError(null)
     try {
       const response = await apiClient.post('/ai/coach', {
         messages: [{ role: 'user', content: 'Hello, I would like to review my performance.' }],
@@ -52,7 +59,7 @@ export default function AICoaching() {
    } catch (err: any) {
       console.error('AI Coach error:', err)
       console.error('Response:', err.response?.data)
-      setError(`Could not connect: ${err.response?.data?.message || err.message}`)
+      setError(`Could not connect: ${err.response?.data?.message || 'please try again.'}`)
     } finally {
       setLoading(false)
     }
@@ -65,6 +72,7 @@ export default function AICoaching() {
     const newMessages: Message[] = [...messages, { role: 'user', content: userMessage }]
     setMessages(newMessages)
     setLoading(true)
+    setError(null)
     try {
       const response = await apiClient.post('/ai/coach', {
         messages: newMessages,

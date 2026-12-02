@@ -91,6 +91,8 @@ a { color: var(--accent); }
 .mcp-errorbox { background: #2a1215; border: 1px solid #7f1d1d; color: #fecaca; border-radius: 8px; padding: 10px 12px; }
 .mcp-success { background: #0f2e29; border: 1px solid #115e59; color: #99f6e4; border-radius: 8px; padding: 10px 12px; }
 .mcp-note { background: #2a230f; border: 1px solid #854d0e; color: #fde68a; border-radius: 8px; padding: 10px 12px; }
+.mcp-warn { color: #fbbf24; font-size: 12.5px; margin-top: 4px; }
+.mcp-panel h3 { font-size: 14px; margin: 16px 0 8px; }
 code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
 @media (max-width: 640px) {
   .mcp-table th:nth-child(5), .mcp-table td:nth-child(5), .mcp-table th:nth-child(6), .mcp-table td:nth-child(6) { display: none; }

@@ -5,6 +5,15 @@ export function fmtDate(iso: string | null | undefined): string {
   return d.toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
+/** A DATE column (no time): show the calendar day as stored, never shifted by timezone. */
+export function fmtDay(value: string | null | undefined): string {
+  if (!value) return '—'
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value)
+  if (!m) return '—'
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])))
+  return d.toLocaleDateString('en-IN', { timeZone: 'UTC', day: '2-digit', month: 'short', year: 'numeric' })
+}
+
 export function titleCase(s: string): string {
   return s ? s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, ' ') : s
 }

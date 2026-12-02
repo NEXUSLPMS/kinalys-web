@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useApi, type ApiResult, type UserKpisResponse } from '../api'
-import { fmtDate, titleCase } from '../format'
+import { fmtDate, fmtDay, titleCase } from '../format'
 import { ErrorBox } from './ui'
 
 // One user's KPIs and scorecard for a review cycle (MCP Cycle 3, view 2).
@@ -49,7 +49,7 @@ export default function UserKpis({ tenantId, userId }: { tenantId: string; userI
                 </select>
               </label>
             </div>
-            <p className="mcp-sub">{fmtDate(cycle!.start_date)} – {fmtDate(cycle!.end_date)}{cycle!.methodology ? ` · ${cycle!.methodology.toUpperCase()}` : ''}</p>
+            <p className="mcp-sub">{fmtDay(cycle!.start_date)} – {fmtDay(cycle!.end_date)}{cycle!.methodology ? ` · ${cycle!.methodology.toUpperCase()}` : ''}</p>
 
             {diagnostics.notes.length > 0 && (
               <div className="mcp-note" role="status">

@@ -259,3 +259,24 @@ export interface UserKpisResponse {
   scorecard: { methodology: string | null; overall_score: number | null; lms_bonus_pct: number | null; final_score: number | null; rag_status: string | null; is_published: boolean; published_at: string | null; updated_at: string | null } | null
   scorecard_kpis: Array<{ kpi_name: string; kpi_category: string | null; target_value: number | null; actual_value: number | null; weight_pct: number | null; score: number | null; rag_status: string | null; data_source: string | null }>
 }
+
+/** apps/admin GET /tenants/:id/cycles (Cycle 3, view 3). Counts and dates only. */
+export interface TenantCyclesResponse {
+  timezone: string | null; today: string; active_employees: number; notes: string[]
+  cycles: Array<{
+    id: string; name: string; cycle_type: string | null; methodology: string | null; status: string; is_current: boolean
+    start_date: string; end_date: string; proposal_cutoff_day: number; manager_approval_day: number; hr_approval_day: number; kpis_live_day: number
+    created_at: string; updated_at: string; kpi_by_status: Record<string, number>; users_with_kpis: number; users_weight_off: number
+    scorecards: number; scorecards_unpublished: number; notes: string[]
+  }>
+}
+
+/** apps/admin GET /tenants/:id/flags (Cycle 3, view 3). No comments, responses or form data. */
+export interface FlagRow {
+  id: string; flag_type: string; status: string; final_outcome: string | null
+  created_at: string; updated_at: string; hr_confirmed_at: string | null; employee_acknowledged_at: string | null; final_outcome_at: string | null
+  pip_start_date: string | null; pip_end_date: string | null; pip_duration_days: number | null
+  employee_id: string; employee_name: string | null; employee_status: string | null; employee_deleted: boolean; flagged_by_name: string | null
+  checkins: number; last_checkin_date: string | null; last_checkin_status: string | null; notes: string[]
+}
+export interface TenantFlagsResponse { today: string; by_status: Record<string, number>; open: FlagRow[]; recent: FlagRow[] }

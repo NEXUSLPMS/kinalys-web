@@ -8,6 +8,7 @@ import TenantDetail from './views/TenantDetail'
 import ImportUsers from './views/ImportUsers'
 import AuditLog from './views/AuditLog'
 import ErrorLookup from './views/ErrorLookup'
+import CyclesFlags from './views/CyclesFlags'
 import UserDetail from './views/UserDetail'
 
 // Kinalys MCP — Cycle 0 shell. Proves the full chain end to end:
@@ -129,6 +130,7 @@ function Routed() {
     case 'tenant-new': return <NewTenant />
     case 'tenant': return <TenantDetail id={route.id} />
     case 'tenant-import': return <ImportUsers id={route.id} />
+    case 'tenant-cycles': return <CyclesFlags tenantId={route.id} />
     case 'tenant-user': return <UserDetail tenantId={route.id} userId={route.userId} />
     case 'audit': return <AuditLog query={route.query} />
     case 'errors': return <ErrorLookup query={route.query} />

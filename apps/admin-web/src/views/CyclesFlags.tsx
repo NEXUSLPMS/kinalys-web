@@ -84,7 +84,7 @@ export default function CyclesFlags({ tenantId }: { tenantId: string }) {
                       <td><StatusBadge status={c.status} /></td>
                       <td>{fmtDay(c.start_date)} – {fmtDay(c.end_date)}</td>
                       <td>{statusList(c.kpi_by_status)}{c.users_weight_off > 0 && <div className="mcp-sub">{c.users_weight_off} with weights ≠ 100%</div>}</td>
-                      <td className="num">{c.users_with_kpis}</td>
+                      <td className="num">{c.users_with_kpis}{c.okr_only > 0 && <div className="mcp-sub">+{c.okr_only} on OKRs only</div>}</td>
                       <td className="num">{c.scorecards}{c.scorecards_unpublished > 0 && <div className="mcp-sub">{c.scorecards_unpublished} unpublished</div>}</td>
                     </tr>
                   ))}

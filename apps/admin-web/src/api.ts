@@ -244,3 +244,18 @@ export interface UserDetailResponse {
   access: { can_sign_in: boolean; checks: Array<{ key: string; ok: boolean; label: string; detail: string }> }
   recent_errors: Array<{ ref: string; created_at: string; method: string; route: string; status: number; error_code: string }>
 }
+
+/** apps/admin GET /tenants/:id/users/:userId/kpis (Cycle 3, view 2). Stored scores only; no free text. */
+export interface UserKpisResponse {
+  cycles: Array<{ id: string; name: string; cycle_type: string | null; status: string; is_current: boolean; start_date: string | null; end_date: string | null; user_kpi_count: number }>
+  cycle: { id: string; name: string; status: string; is_current: boolean; start_date: string | null; end_date: string | null; methodology: string | null } | null
+  kpis: Array<{
+    id: string; name: string; metric_type: string | null; source: string; status: string
+    weight_pct: number | null; target_value: number | null; actual_value: number | null; score: number | null; rag_status: string | null
+    rag_green_threshold: number | null; rag_amber_threshold: number | null; unit: string | null; direction: string | null; template_missing: boolean
+    live_at: string | null; updated_at: string | null
+  }>
+  diagnostics: { by_status: Record<string, number>; live_count: number; live_weight_total: number; notes: string[] }
+  scorecard: { methodology: string | null; overall_score: number | null; lms_bonus_pct: number | null; final_score: number | null; rag_status: string | null; is_published: boolean; published_at: string | null; updated_at: string | null } | null
+  scorecard_kpis: Array<{ kpi_name: string; kpi_category: string | null; target_value: number | null; actual_value: number | null; weight_pct: number | null; score: number | null; rag_status: string | null; data_source: string | null }>
+}

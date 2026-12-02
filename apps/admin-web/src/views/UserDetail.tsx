@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useApi, type ApiResult, type UserDetailResponse } from '../api'
 import { fmtDate, titleCase } from '../format'
 import { ErrorBox, StatusBadge } from './ui'
+import UserKpis from './UserKpis'
 
 // One user, read-only (MCP Cycle 3, view 1). Who they are in the client's org,
 // whether they can sign in (the same checks the API makes), and what failed
@@ -75,6 +76,8 @@ export default function UserDetail({ tenantId, userId }: { tenantId: string; use
           <p className="mcp-sub">The user id is what the repro tools take (<code>--as</code> / <code>--login-as</code>).</p>
         </div>
       </div>
+
+      <UserKpis tenantId={tenantId} userId={userId} />
 
       <div className="mcp-panel">
         <h2>Recent errors</h2>

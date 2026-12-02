@@ -262,12 +262,12 @@ export interface UserKpisResponse {
 
 /** apps/admin GET /tenants/:id/cycles (Cycle 3, view 3). Counts and dates only. */
 export interface TenantCyclesResponse {
-  timezone: string | null; today: string; active_employees: number; notes: string[]
+  timezone: string | null; today: string; active_employees: number; kpi_eligible: number; notes: string[]
   cycles: Array<{
     id: string; name: string; cycle_type: string | null; methodology: string | null; status: string; is_current: boolean
     start_date: string; end_date: string; proposal_cutoff_day: number; manager_approval_day: number; hr_approval_day: number; kpis_live_day: number
     created_at: string; updated_at: string; kpi_by_status: Record<string, number>; users_with_kpis: number; users_weight_off: number
-    scorecards: number; scorecards_unpublished: number; notes: string[]
+    scorecards: number; scorecards_unpublished: number; eligible_without_kpis: number; notes: string[]
   }>
 }
 

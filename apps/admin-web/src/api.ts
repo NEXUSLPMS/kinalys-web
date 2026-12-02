@@ -197,3 +197,22 @@ export interface AuditEntry {
 }
 export interface AuditPage { entries: AuditEntry[]; next: { before_ts: string; before_id: string } | null }
 export interface AuditCatalog { categories: string[]; actions: { action: string; label: string; category: string }[] }
+
+/** One recorded API failure (apps/admin GET /errors/:ref, migration 031). */
+export interface ApiErrorRow {
+  ref: string
+  created_at: string
+  method: string
+  route: string
+  status: number
+  error_code: string
+  detail: string | null
+  tenant_id: string | null
+  tenant_name: string | null
+  user_id: string | null
+  user_email: string | null
+  user_role: string | null
+  view_as_user_id: string | null
+  view_as_email: string | null
+}
+export interface ApiErrorListResponse { errors: ApiErrorRow[] }

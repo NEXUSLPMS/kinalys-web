@@ -32,9 +32,22 @@ export const ACCESS_REVOKED_EVENT = 'kinalys:access-revoked'
 // Their sessions were revoked (sign out everywhere): 401 token_revoked -> sign in again.
 export const SESSION_REVOKED_EVENT = 'kinalys:session-revoked'
 
+// Error references (MCP Cycle 3): a recorded failure carries `ref` (e.g.
+// K7F2-9QXA). Append it to the message so every screen that shows the API's
+// message also shows the ref the user can quote in a support ticket.
+export function errorRef(error: any): string | null {
+  const ref = error?.response?.data?.ref
+  return typeof ref === 'string' && /^[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(ref) ? ref : null
+}
+
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
+    const ref = errorRef(error)
+    const data = error?.response?.data
+    if (ref && data && typeof data.message === 'string' && !data.message.includes(ref)) {
+      data.message = `${data.message} (ref: ${ref})`
+    }
     const code = error?.response?.data?.error
     if (error?.response?.status === 403 && code === 'tenant_suspended') {
       window.dispatchEvent(new CustomEvent(TENANT_SUSPENDED_EVENT))

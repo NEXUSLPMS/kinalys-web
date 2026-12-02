@@ -124,3 +124,4 @@ a.mcp-btn { text-decoration: none; display: inline-block; }
 .mcp-diff td { overflow-wrap: anywhere; }
 .mcp-diff td:first-child code { overflow-wrap: break-word; word-break: normal; }
 .mcp-raw { background: var(--bg, #0b1220); border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-size: 12px; overflow-x: auto; }
+.mcp-access { list-style: none; padding: 0; margin: 8px 0 16px; display: flex; flex-direction: column; gap: 4px; }

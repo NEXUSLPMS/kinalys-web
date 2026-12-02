@@ -16,6 +16,7 @@ export default function TenantUsers({ tenant, onChanged }: { tenant: Tenant; onC
   const [res, setRes] = useState<ApiResult<TenantUsersResponse> | null>(null)
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null)
   const [adding, setAdding] = useState(false)
+  const [filter, setFilter] = useState('')
 
   const load = useCallback(async () => {
     setRes(await api<TenantUsersResponse>('GET', `/tenants/${tenant.id}/users`))
@@ -92,11 +93,16 @@ export default function TenantUsers({ tenant, onChanged }: { tenant: Tenant; onC
       {res?.ok && res.data.users.length === 0 && !adding && (
         <p className="mcp-muted">No users yet. Add the client’s first super admin — they will set their own password and can then add everyone else.</p>
       )}
+      {res?.ok && res.data.users.length > 10 && (
+        <div className="mcp-form"><label>Find a user
+          <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Name, email, department or manager" />
+        </label></div>
+      )}
       {res?.ok && res.data.users.length > 0 && (
         <table className="mcp-table">
-          <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Last active</th><th></th></tr></thead>
+          <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Manager</th><th>Last active</th><th></th></tr></thead>
           <tbody>
-            {res.data.users.map((u) => (
+            {res.data.users.filter((u) => matches(u, filter)).map((u) => (
               <UserRow key={u.id} tenantId={tenant.id} user={u} canInvite={active}
                 onInvited={(ok, msg) => setNotice({ ok, text: msg })} />
             ))}
@@ -125,9 +131,16 @@ function UserRow({ tenantId, user, canInvite, onInvited }: { tenantId: string; u
 
   return (
     <tr>
-      <td>{user.full_name}</td>
+      <td>
+        <a href={`#/tenants/${tenantId}/users/${user.id}`}>{user.full_name}</a>
+        {(user.designation_name || user.department_name) && (
+          <div className="mcp-sub">{[user.designation_name, user.department_name].filter(Boolean).join(' · ')}</div>
+        )}
+      </td>
       <td>{user.email}</td>
       <td>{roleLabel(user.role)}</td>
+      <td>{titleCase(user.employment_status ?? '')}</td>
+      <td>{user.manager_name ?? <span className="mcp-sub">—</span>}</td>
       <td>{user.last_login_at ? fmtDate(user.last_login_at) : user.has_login ? <span className="mcp-sub">Not yet signed in</span> : <span className="mcp-sub">No login</span>}</td>
       <td className="num">
         {showResend && (
@@ -178,4 +191,10 @@ function AddAdminForm({ tenant, onCancel, onCreated }: { tenant: Tenant; onCance
       </div>
     </form>
   )
+}
+
+function matches(u: TenantUser, q: string): boolean {
+  const s = q.trim().toLowerCase()
+  if (!s) return true
+  return [u.full_name, u.email, u.department_name, u.designation_name, u.manager_name].some((v) => (v ?? '').toLowerCase().includes(s))
 }

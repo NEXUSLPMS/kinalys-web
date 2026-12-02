@@ -110,6 +110,9 @@ export interface TenantUser {
   last_login_at: string | null
   created_at: string
   invited?: boolean
+  department_name?: string | null
+  designation_name?: string | null
+  manager_name?: string | null
 }
 
 export interface TenantUsersResponse {
@@ -224,3 +227,20 @@ export interface ApiErrorRow {
   view_as_email: string | null
 }
 export interface ApiErrorListResponse { errors: ApiErrorRow[] }
+
+/** apps/admin GET /tenants/:id/users/:userId (Cycle 3, view 1). No free text. */
+export interface UserDetailResponse {
+  user: {
+    id: string; full_name: string; email: string; role: string; employment_status: string | null
+    exit_reason: string | null; exit_date: string | null; preferred_locale: string | null
+    hris_sync_source: string | null; hris_synced_at: string | null
+    created_at: string; updated_at: string | null; deleted_at: string | null
+    last_login_at: string | null; sessions_valid_after: string | null; has_login: boolean
+    department_id: string | null; department_name: string | null
+    designation_id: string | null; designation_name: string | null
+    manager_id: string | null; manager_name: string | null; manager_role: string | null
+    direct_reports: number
+  }
+  access: { can_sign_in: boolean; checks: Array<{ key: string; ok: boolean; label: string; detail: string }> }
+  recent_errors: Array<{ ref: string; created_at: string; method: string; route: string; status: number; error_code: string }>
+}

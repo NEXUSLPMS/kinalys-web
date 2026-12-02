@@ -7,6 +7,7 @@ export type Route =
   | { name: 'tenant-new' }
   | { name: 'tenant'; id: string }
   | { name: 'tenant-import'; id: string }
+  | { name: 'tenant-user'; id: string; userId: string }
   | { name: 'audit'; query: Record<string, string> }
   | { name: 'errors'; query: Record<string, string> }
   | { name: 'not-found' }
@@ -22,6 +23,8 @@ export function parse(hash: string): Route {
   if (path === '/tenants/new') return { name: 'tenant-new' }
   const m = path.match(/^\/tenants\/([^/]+)$/)
   if (m && UUID.test(m[1])) return { name: 'tenant', id: m[1] }
+  const um = path.match(/^\/tenants\/([^/]+)\/users\/([^/]+)$/)
+  if (um && UUID.test(um[1]) && UUID.test(um[2])) return { name: 'tenant-user', id: um[1], userId: um[2] }
   const im = path.match(/^\/tenants\/([^/]+)\/import$/)
   if (im && UUID.test(im[1])) return { name: 'tenant-import', id: im[1] }
   return { name: 'not-found' }

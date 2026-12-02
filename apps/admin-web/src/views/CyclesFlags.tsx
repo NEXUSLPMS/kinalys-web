@@ -67,7 +67,7 @@ export default function CyclesFlags({ tenantId }: { tenantId: string }) {
         {cycles && cycles.ok && (
           <>
             <p className="mcp-sub">
-              Tenant date today: {fmtDay(cycles.data.today)} ({cycles.data.timezone || 'UTC'}) · {cycles.data.active_employees} active employee(s)
+              Tenant date today: {fmtDay(cycles.data.today)} ({cycles.data.timezone || 'UTC'}) · {cycles.data.active_employees} active employee(s), {cycles.data.kpi_eligible} outside HR/admin roles
             </p>
             <Notes notes={cycles.data.notes} />
             {cycles.data.cycles.length > 0 && (

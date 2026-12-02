@@ -134,7 +134,15 @@ export function useDownload() {
     } catch {
       return { ok: false, status: 0, error: 'network_error', message: 'Could not reach the MCP service.' }
     }
-    if (!res.ok) return { ok: false, status: res.status, error: 'http_error', message: `Download failed (${res.status}).` }
+    if (!res.ok) {
+      let data: any = null
+      try { data = await res.json() } catch { /* non-JSON */ }
+      return {
+        ok: false, status: res.status,
+        error: typeof data?.error === 'string' ? data.error : 'http_error',
+        message: typeof data?.message === 'string' ? data.message : `Download failed (${res.status}).`,
+      }
+    }
     const url = URL.createObjectURL(await res.blob())
     const a = document.createElement('a')
     a.href = url; a.download = filename

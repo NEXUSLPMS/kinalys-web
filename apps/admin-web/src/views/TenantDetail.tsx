@@ -3,6 +3,7 @@ import { useApi, PLANS, type ApiResult, type Tenant, type TenantDetailResponse }
 import { fmtDate, titleCase } from '../format'
 import { ErrorBox, StatusBadge } from './ui'
 import TenantUsers from './TenantUsers'
+import ReproKit from './ReproKit'
 
 type Fail = Extract<ApiResult<unknown>, { ok: false }>
 
@@ -78,6 +79,7 @@ export default function TenantDetail({ id }: { id: string }) {
       </div>
 
       <TenantUsers tenant={tenant} onChanged={load} />
+      <ReproKit tenantId={tenant.id} />
       <EditPanel tenant={tenant} onSaved={() => done('Changes saved and recorded in the audit log.')} />
       <StatusPanel tenant={tenant} locked={is_operating_tenant}
         onChanged={(to) => done(to === 'suspended'

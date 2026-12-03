@@ -127,3 +127,12 @@ a.mcp-btn { text-decoration: none; display: inline-block; }
 .mcp-diff td:first-child code { overflow-wrap: break-word; word-break: normal; }
 .mcp-raw { background: var(--bg, #0b1220); border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-size: 12px; overflow-x: auto; }
 .mcp-access { list-style: none; padding: 0; margin: 8px 0 16px; display: flex; flex-direction: column; gap: 4px; }
+
+/* View 4: stat tiles + budget meter (theme tokens only) */
+.mcp-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 12px 0; }
+.mcp-stat { border: 1px solid var(--mcp-border, #2a3344); border-radius: 8px; padding: 10px 12px; }
+.mcp-stat-value { font-size: 22px; font-weight: 600; margin: 2px 0; font-variant-numeric: tabular-nums; }
+.mcp-meter { height: 10px; border-radius: 6px; background: var(--mcp-border, #2a3344); overflow: hidden; margin: 8px 0 4px; }
+.mcp-meter-fill { height: 100%; background: #14b8a6; }
+.mcp-meter-fill[data-level="high"] { background: #fbbf24; }
+.mcp-meter-fill[data-level="full"] { background: #f87171; }

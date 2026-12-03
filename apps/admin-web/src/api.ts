@@ -280,3 +280,20 @@ export interface FlagRow {
   checkins: number; last_checkin_date: string | null; last_checkin_status: string | null; notes: string[]
 }
 export interface TenantFlagsResponse { today: string; by_status: Record<string, number>; open: FlagRow[]; recent: FlagRow[] }
+
+/** apps/admin GET /tenants/:id/learning (Cycle 3, view 4). Counts only; course titles are the client's catalogue. */
+export interface TenantLearningResponse {
+  today: string; lms_enabled: boolean | null; courses_available: number; enrollments_by_status: Record<string, number>
+  overdue: number; breach_triggered_open: number; breach_triggered_stale: number; completed_30d: number
+  certificates_active: number; certificates_expiring_30d: number; certificates_expired: number; pkt_tests_30d: number
+  notes: string[]
+  courses: Array<{ id: string; title: string; category: string | null; is_mandatory: boolean | null; is_system: boolean; enrolled: number; completed: number; overdue: number }>
+}
+
+/** apps/admin GET /tenants/:id/ai-usage (Cycle 3, view 4). Tokens and call counts only; never prompts or replies. */
+export interface TenantAiUsageResponse {
+  ai_coaching_enabled: boolean | null; month_key: string; tokens_used: number; limit: number; remaining: number; pct_used: number
+  coach_calls: number; briefs_generated: number; briefs_failed: number
+  months: Array<{ month_key: string; tokens_used: number }>
+  notes: string[]; recommendations_note: string
+}

@@ -1,3 +1,4 @@
+import { fmtDate as fmtInstant, fmtDay, todayISO } from '../utils/dates'
 import { useState, useEffect } from 'react'
 import { getClosedFlags, getFlagsReport } from '../api/client'
 
@@ -49,9 +50,15 @@ function outcomeColor(o: OutcomeKey | null): string {
   }
 }
 
+// Instants (raised, acknowledged, confirmed, closed) in the tenant's zone.
 function fmtDate(d: string | null): string {
   if (!d) return '\u2014'
-  return new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+  return fmtInstant(d) || '\u2014'
+}
+// PIP start/end are DATE columns: shown exactly as stored.
+function fmtDateOnly(d: string | null): string {
+  if (!d) return '\u2014'
+  return fmtDay(d) || '\u2014'
 }
 
 // Resolved date = when the flag reached its terminal state (mirrors the route's ORDER BY).
@@ -81,8 +88,8 @@ function exportClosedFlagsCsv(rows: any[]): void {
     csvCell(f.flagged_by_name),
     csvCell(fmtDate(f.created_at)),
     csvCell(fmtDate(resolvedAt(f))),
-    csvCell(fmtDate(f.pip_start_date)),
-    csvCell(fmtDate(f.pip_end_date)),
+    csvCell(fmtDateOnly(f.pip_start_date)),
+    csvCell(fmtDateOnly(f.pip_end_date)),
     csvCell(f.pip_duration_days),
     csvCell(f.manager_comment),
     csvCell(f.hr_comment),
@@ -94,7 +101,7 @@ function exportClosedFlagsCsv(rows: any[]): void {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `flag-history-${new Date().toISOString().slice(0, 10)}.csv`
+  a.download = `flag-history-${todayISO()}.csv`
   document.body.appendChild(a)
   a.click()
   document.body.removeChild(a)
@@ -293,7 +300,7 @@ export default function ClosedFlagsHistory() {
 
                 {isPip && (
                   <>
-                    <DetailRow label="PIP period" value={`${fmtDate(f.pip_start_date)} \u2013 ${fmtDate(f.pip_end_date)}${f.pip_duration_days ? `  (${f.pip_duration_days} days)` : ''}`} />
+                    <DetailRow label="PIP period" value={`${fmtDateOnly(f.pip_start_date)} \u2013 ${fmtDateOnly(f.pip_end_date)}${f.pip_duration_days ? `  (${f.pip_duration_days} days)` : ''}`} />
                     {f.employee_acknowledged_at && <DetailRow label="Acknowledged" value={fmtDate(f.employee_acknowledged_at)} />}
                     {f.employee_response && <DetailRow label="Employee response" value={f.employee_response} block />}
                     {f.final_outcome && <DetailRow label="Outcome" value={f.final_outcome} />}

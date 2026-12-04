@@ -1,3 +1,4 @@
+import { daysUntil, fmtDay } from '../utils/dates'
 import { useState, useEffect } from 'react'
 import { getActivePips, getPipCheckins, logPipCheckin, closePip } from '../api/client'
 
@@ -90,10 +91,7 @@ export default function PipCheckins() {
   }
 
   function daysRemaining(endDate: string) {
-    const end = new Date(endDate)
-    const today = new Date()
-    const diff = Math.ceil((end.getTime() - today.getTime()) / (1000 * 60 * 60 * 24))
-    return diff
+    return daysUntil(endDate) // calendar days from the tenant's today
   }
 
   // Backfill planning (decision 62: Ending Soon = past PIP midpoint, proportional to duration)
@@ -159,7 +157,7 @@ export default function PipCheckins() {
                 <div style={{ textAlign: 'right', minWidth: '120px' }}>
                   <div style={{ fontSize: '10px', color: 'var(--k-text-muted)' }}>Next seat at risk</div>
                   <div style={{ fontSize: '15px', fontWeight: 700, color: 'var(--k-text-primary)' }}>
-                    {pNextAtRisk ? new Date(pNextAtRisk).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '\u2014'}
+                    {pNextAtRisk ? fmtDay(pNextAtRisk) : '\u2014'}
                   </div>
                 </div>
               </div>
@@ -206,10 +204,10 @@ export default function PipCheckins() {
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: '16px', fontSize: '11px', color: 'var(--k-text-muted)' }}>
-                  <span>Started: {new Date(pip.pip_start_date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
-                  <span>Ends: {new Date(pip.pip_end_date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
+                  <span>Started: {fmtDay(pip.pip_start_date)}</span>
+                  <span>Ends: {fmtDay(pip.pip_end_date)}</span>
                   <span>{pip.checkin_count} check-in{pip.checkin_count !== 1 ? 's' : ''} logged</span>
-                  {pip.last_checkin_date && <span>Last: {new Date(pip.last_checkin_date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}</span>}
+                  {pip.last_checkin_date && <span>Last: {fmtDay(pip.last_checkin_date, { day: 'numeric', month: 'short' })}</span>}
                 </div>
               </div>
             </div>
@@ -328,7 +326,7 @@ export default function PipCheckins() {
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
                     <span style={{ fontSize: '10px', fontWeight: 700, color: s.color, background: s.bg, padding: '2px 8px', borderRadius: '10px' }}>{s.label}</span>
                     <span style={{ fontSize: '10px', color: 'var(--k-text-muted)' }}>
-                      {new Date(c.check_in_date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} &middot; {c.checked_in_by_name}
+                      {fmtDay(c.check_in_date)} &middot; {c.checked_in_by_name}
                     </span>
                   </div>
                   {c.notes && <div style={{ fontSize: '12px', color: 'var(--k-text-primary)', lineHeight: 1.5 }}>{c.notes}</div>}

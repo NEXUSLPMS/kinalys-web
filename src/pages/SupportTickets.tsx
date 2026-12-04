@@ -1,3 +1,4 @@
+import { fmtDate } from '../utils/dates'
 import { useState, useEffect, useRef } from 'react'
 import { getSupportTickets, createSupportTicket } from '../api/client'
 
@@ -172,7 +173,7 @@ export default function SupportTickets() {
                         </span>
                       </td>
                       <td style={{ padding: '10px 12px', fontSize: '11px', color: 'var(--k-text-muted)' }}>
-                        {new Date(ticket.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                        {fmtDate(ticket.created_at)}
                       </td>
                       <td style={{ padding: '10px 12px', fontSize: '12px', color: 'var(--k-text-muted)' }}>
                         {ticket.attachment_count > 0 ? `📎 ${ticket.attachment_count}` : '—'}

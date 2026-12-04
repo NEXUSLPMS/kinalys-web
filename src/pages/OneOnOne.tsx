@@ -1,3 +1,4 @@
+import { fmtDay } from '../utils/dates'
 import { useState, useEffect } from 'react'
 import { getOneOnOneSessions, createOneOnOneSession, getSessionEntries, saveSessionEntry, signOffSession, getOneOnOneTeam, getReviewCycles } from '../api/client'
 
@@ -272,7 +273,7 @@ export default function OneOnOne() {
                           <td style={{ padding: '10px 12px', fontWeight: 600, color: 'var(--k-text-primary)' }}>{session.employee_name}</td>
                           <td style={{ padding: '10px 12px', color: 'var(--k-text-secondary)', fontSize: '12px' }}>{session.manager_name}</td>
                           <td style={{ padding: '10px 12px', fontSize: '12px', color: 'var(--k-text-muted)' }}>
-                            {new Date(session.scheduled_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                            {fmtDay(session.scheduled_date)}
                           </td>
                           <td style={{ padding: '10px 12px', fontSize: '11px', color: 'var(--k-text-muted)' }}>{session.cycle_name || '—'}</td>
                           <td style={{ padding: '10px 12px', fontSize: '12px', color: 'var(--k-text-muted)', textTransform: 'capitalize' }}>{session.session_type?.replace('_', ' ')}</td>
@@ -305,7 +306,7 @@ export default function OneOnOne() {
                     {selectedSession.employee_name} with {selectedSession.manager_name}
                   </div>
                   <div style={{ fontSize: '13px', color: 'var(--k-text-muted)', marginBottom: '4px' }}>
-                    {new Date(selectedSession.scheduled_date).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · {selectedSession.session_type?.replace('_', ' ')}
+                    {fmtDay(selectedSession.scheduled_date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · {selectedSession.session_type?.replace('_', ' ')}
                   </div>
                   {selectedSession.cycle_name && <div style={{ fontSize: '12px', color: 'var(--k-brand-primary)', fontWeight: 600 }}>Cycle: {selectedSession.cycle_name}</div>}
                   {selectedSession.ad_hoc_reason && <div style={{ marginTop: '6px', fontSize: '13px', color: 'var(--k-text-secondary)', fontStyle: 'italic' }}>Agenda: {selectedSession.ad_hoc_reason}</div>}

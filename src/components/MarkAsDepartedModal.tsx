@@ -1,3 +1,4 @@
+import { todayISO } from '../utils/dates'
 import { useState } from 'react'
 import { softDeleteUser } from '../api/client'
 
@@ -107,10 +108,8 @@ export function MarkAsDepartedModal({ user, onClose, onSuccess }: Props) {
   const wasAlreadyDeparted = user.employment_status === 'departed'
 
   const [exitReason, setExitReason] = useState<string>('')
-  const [exitDate, setExitDate] = useState<string>(() => {
-    const today = new Date()
-    return today.toISOString().slice(0, 10) // YYYY-MM-DD for <input type="date">
-  })
+  // The tenant's today, YYYY-MM-DD for <input type="date"> (was the UTC day).
+  const [exitDate, setExitDate] = useState<string>(() => todayISO())
   const [notes, setNotes] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)

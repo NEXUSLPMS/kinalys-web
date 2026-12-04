@@ -1,3 +1,4 @@
+import { fmtDateTime, fmtDay } from '../utils/dates'
 import { useState, useEffect } from 'react'
 import { getTenantSettings, updateTenantSettings, triggerHrisSync, getHrisSyncHistory } from '../api/client'
 
@@ -172,7 +173,7 @@ export default function Organisation() {
           <div>
             {settings?.pending_module_mode && settings?.module_change_date && (
               <div style={{ background: 'var(--k-warning-bg)', border: '1px solid var(--k-warning-border)', borderRadius: 'var(--k-radius-md)', padding: '14px 18px', marginBottom: '20px', fontSize: '13px', color: 'var(--k-warning-text)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span>Pending change: Switching to <strong>{settings.pending_module_mode.replace('_', ' ')}</strong> on <strong>{new Date(settings.module_change_date).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' })}</strong></span>
+                <span>Pending change: Switching to <strong>{settings.pending_module_mode.replace('_', ' ')}</strong> on <strong>{fmtDay(settings.module_change_date, { day: 'numeric', month: 'long', year: 'numeric' })}</strong></span>
                 <button onClick={() => save({ pending_module_mode: null, module_change_date: null } as any)} style={{ background: 'none', border: '1px solid var(--k-warning-border)', borderRadius: 'var(--k-radius-md)', padding: '4px 12px', fontSize: '12px', color: 'var(--k-warning-text)', cursor: 'pointer', fontFamily: 'var(--k-font-sans)' }}>Cancel change</button>
               </div>
             )}
@@ -193,7 +194,7 @@ export default function Organisation() {
                     {mod.excludes.map(f => <div key={f} style={{ fontSize: '12px', color: 'var(--k-text-muted)', display: 'flex', gap: '6px', opacity: 0.6 }}><span>—</span><span>{f}</span></div>)}
                   </div>
                   {settings?.module_mode === mod.id && <div style={{ marginTop: '16px', fontSize: '12px', fontWeight: 700, color: 'var(--k-brand-primary)' }}>● Currently active</div>}
-                  {settings?.pending_module_mode === mod.id && <div style={{ marginTop: '8px', fontSize: '12px', fontWeight: 700, color: 'var(--k-warning-text)' }}>Activates {new Date(settings.module_change_date!).toLocaleDateString('en-US', { day: 'numeric', month: 'short' })}</div>}
+                  {settings?.pending_module_mode === mod.id && <div style={{ marginTop: '8px', fontSize: '12px', fontWeight: 700, color: 'var(--k-warning-text)' }}>Activates {fmtDay(settings.module_change_date, { day: 'numeric', month: 'short' })}</div>}
                 </div>
               ))}
             </div>
@@ -284,7 +285,7 @@ export default function Organisation() {
                       <tbody>
                         {syncHistory.map((job: any) => (
                           <tr key={job.id} style={{ borderBottom: '1px solid var(--k-border-default)' }}>
-                            <td style={{ padding: '6px 10px', color: 'var(--k-text-muted)' }}>{new Date(job.created_at).toLocaleDateString('en-US', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
+                            <td style={{ padding: '6px 10px', color: 'var(--k-text-muted)' }}>{fmtDateTime(job.created_at, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
                             <td style={{ padding: '6px 10px' }}><span className={`k-pill ${job.status === 'completed' ? 'green' : job.status === 'failed' ? 'red' : 'amber'}`}>{job.status}</span></td>
                             <td style={{ padding: '6px 10px' }}>{job.records_fetched}</td>
                             <td style={{ padding: '6px 10px', color: 'var(--k-success-text)' }}>{job.records_created}</td>
@@ -298,7 +299,7 @@ export default function Organisation() {
                 )}
 
                 <div style={{ marginTop: '12px', fontSize: '12px', color: 'var(--k-text-muted)' }}>
-                  Last synced: {settings?.hris_last_synced_at ? new Date(settings.hris_last_synced_at).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Never'} · Nightly sync: 2:00 AM IST
+                  Last synced: {settings?.hris_last_synced_at ? fmtDateTime(settings.hris_last_synced_at) : 'Never'} · Nightly sync: 2:00 AM IST
                 </div>
               </div>
             ) : (

@@ -1,3 +1,4 @@
+import { fmtDay } from '../utils/dates'
 import { useState, useEffect } from 'react'
 import { getReviewCycles, createCycle, activateCycle } from '../api/client'
 import DestructiveConfirmModal from '../components/DestructiveConfirmModal'
@@ -144,7 +145,7 @@ export default function ReviewCycles() {
   }
 
   function fmtDate(d: string) {
-    return new Date(d).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' })
+    return fmtDay(d) // start/end are DATE columns: shown as stored
   }
 
   return (

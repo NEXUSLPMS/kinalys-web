@@ -1,3 +1,4 @@
+import { fmtDate } from '../utils/dates'
 import { useState, useEffect } from 'react'
 import { getLmsCertifications, getLmsStats } from '../api/client'
 
@@ -83,7 +84,7 @@ export default function Certifications() {
                   <div style={{ fontSize: '12px', fontWeight: 700, fontFamily: 'monospace' }}>{cert.certificate_number}</div>
                 </div>
                 <div style={{ fontSize: '11px', color: 'var(--k-text-muted)' }}>
-                  Issued {new Date(cert.issued_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}
+                  Issued {fmtDate(cert.issued_at, { day: 'numeric', month: 'long', year: 'numeric' })}
                 </div>
               </div>
             ))}

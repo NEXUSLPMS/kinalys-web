@@ -1,3 +1,4 @@
+import { fmtDateTime, fmtDay, setTenantTimeZone } from './utils/dates'
 import { useAuth0 } from '@auth0/auth0-react'
 import { useEffect, useState } from 'react'
 import { ViewAsProvider, useViewAs } from './contexts/ViewAs'
@@ -148,7 +149,11 @@ function Dashboard() {
           return
         }
 
-        if (profileData.status === 'fulfilled') setProfile(profileData.value.user)
+        if (profileData.status === 'fulfilled') {
+          // Every date in the app is shown in the tenant's timezone (PRD section 14).
+          setTenantTimeZone(profileData.value.user?.tenant?.timeZone)
+          setProfile(profileData.value.user)
+        }
         if (deptData.status === 'fulfilled') setDepartments(deptData.value.departments || [])
         if (statsData.status === 'fulfilled') setDashStats(statsData.value)
         if (talentData.status === 'fulfilled') setTalentPosition(talentData.value)
@@ -556,7 +561,7 @@ function Dashboard() {
                                 <div style={{ flex: 1 }}>
                                   <div style={{ fontSize: '12px', fontWeight: 700, color: '#B45309', marginBottom: '3px' }}>{alert.kpi_name}</div>
                                   <div style={{ fontSize: '11px', color: 'var(--k-text-secondary)', lineHeight: 1.4 }}>{alert.message}</div>
-                                  <div style={{ fontSize: '10px', color: 'var(--k-text-muted)', marginTop: '4px' }}>Score: {Number(alert.current_score).toFixed(1)}% · {new Date(alert.fired_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>
+                                  <div style={{ fontSize: '10px', color: 'var(--k-text-muted)', marginTop: '4px' }}>Score: {Number(alert.current_score).toFixed(1)}% · {fmtDateTime(alert.fired_at, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>
                                 </div>
                                 {!alert.is_read && <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#EF4444', flexShrink: 0, marginTop: '4px' }} />}
                               </div>
@@ -602,13 +607,13 @@ function Dashboard() {
                         <div style={{ background: 'var(--k-bg-page)', borderRadius: 'var(--k-radius-md)', padding: '10px 14px' }}>
                           <div style={{ fontSize: '10px', color: 'var(--k-text-muted)', marginBottom: '3px', fontWeight: 700 }}>START DATE</div>
                           <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--k-text-primary)' }}>
-                            {myPip.pip_start_date ? new Date(myPip.pip_start_date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '-'}
+                            {myPip.pip_start_date ? fmtDay(myPip.pip_start_date) : '-'}
                           </div>
                         </div>
                         <div style={{ background: 'var(--k-bg-page)', borderRadius: 'var(--k-radius-md)', padding: '10px 14px' }}>
                           <div style={{ fontSize: '10px', color: 'var(--k-text-muted)', marginBottom: '3px', fontWeight: 700 }}>END DATE</div>
                           <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--k-text-primary)' }}>
-                            {myPip.pip_end_date ? new Date(myPip.pip_end_date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '-'}
+                            {myPip.pip_end_date ? fmtDay(myPip.pip_end_date) : '-'}
                           </div>
                         </div>
                       </div>

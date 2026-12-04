@@ -1,3 +1,4 @@
+import { fmtDate } from '../utils/dates'
 import { useState, useEffect } from 'react'
 import { getSixSigmaData, saveSixSigmaData } from '../api/client'
 
@@ -103,7 +104,7 @@ export default function SixSigma() {
       dpmo: dpmoRounded,
       sigma: sigmaRounded,
       yield: Math.round(processYield * 100) / 100,
-      timestamp: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
+      timestamp: fmtDate(new Date()),
     }
     setHistory(prev => [entry, ...prev.slice(0, 9)])
     setSaved(true)

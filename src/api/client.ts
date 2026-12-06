@@ -140,12 +140,6 @@ export async function declineTimezonePrompt(detected: string): Promise<{ decline
   return response.data
 }
 
-// HR admins, executives and super admins (server-enforced).
-export async function setUserTimezone(userId: string, timezone: string | null): Promise<{ timeZone: string | null; changed: boolean }> {
-  const response = await apiClient.put(`/users/${userId}/timezone`, { timezone })
-  return response.data
-}
-
 export async function getStatus() {
   const response = await apiClient.get('/status')
   return response.data

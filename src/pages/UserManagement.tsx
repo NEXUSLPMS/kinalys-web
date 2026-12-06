@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { getManagedUsers, updateManagedUser, getDepartments, getDesignations, softDeleteUser, suggestBriefsForUser, setUserTimezone } from '../api/client'
-import { timeZoneOptions } from '../utils/dates'
+import { getManagedUsers, updateManagedUser, getDepartments, getDesignations, softDeleteUser, suggestBriefsForUser } from '../api/client'
 import { useViewAs } from '../contexts/ViewAs'
 import { MarkAsDepartedModal } from '../components/MarkAsDepartedModal'
 import { BriefViewerModal } from '../components/BriefViewerModal'
@@ -11,7 +10,6 @@ interface ManagedUser {
   full_name: string
   role: string
   employment_status: string
-  timezone?: string | null      // W54: personal display zone; null = follow the org
   department_name: string | null
   department_id: string | null
   designation_name: string | null
@@ -69,8 +67,6 @@ export default function UserManagement() {
 
   // Edit form
   const [editForm, setEditForm] = useState<Partial<ManagedUser>>({})
-  // W54: '' = follow the organisation. Saved through its own audited endpoint.
-  const [editTz, setEditTz] = useState<string>('')
 
   // Onboarding hook — map of department_id -> ready brief suggestions
   const [deptBriefs, setDeptBriefs] = useState<Record<string, BriefSuggestion[]>>({})
@@ -155,7 +151,6 @@ export default function UserManagement() {
       department_id: user.department_id || '',
       designation_id: user.designation_id || '',
     })
-    setEditTz(user.timezone || '')
   }
 
   async function saveUser() {
@@ -163,9 +158,7 @@ export default function UserManagement() {
     setSaving(true)
     try {
       await updateManagedUser(selectedUser.id, editForm)
-      const newTz = editTz || null
-      if (newTz !== (selectedUser.timezone ?? null)) await setUserTimezone(selectedUser.id, newTz)
-      setUsers(prev => prev.map(u => u.id === selectedUser.id ? { ...u, ...editForm, timezone: newTz,
+      setUsers(prev => prev.map(u => u.id === selectedUser.id ? { ...u, ...editForm,
         department_name: departments.find(d => d.id === editForm.department_id)?.name || u.department_name,
         designation_name: designations.find(d => d.id === editForm.designation_id)?.name || u.designation_name,
       } : u))
@@ -484,23 +477,6 @@ export default function UserManagement() {
                       <option value="">Not assigned</option>
                       {designations.map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}
                     </select>
-                  </div>
-                </div>
-                <div style={{ marginTop: '14px' }}>
-                  <label style={{ fontSize: '12px', fontWeight: 600, color: 'var(--k-text-secondary)', display: 'block', marginBottom: '6px' }}>
-                    Timezone (how dates are shown to this person)
-                  </label>
-                  <select
-                    aria-label="Timezone"
-                    value={editTz}
-                    onChange={e => setEditTz(e.target.value)}
-                    style={{ width: '100%', padding: '8px 10px', fontSize: '13px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-default)', background: 'var(--k-bg-input)', color: 'var(--k-text-primary)' }}
-                  >
-                    <option value="">Follow the organisation</option>
-                    {timeZoneOptions(selectedUser.timezone).map(z => <option key={z} value={z}>{z}</option>)}
-                  </select>
-                  <div style={{ fontSize: '11px', color: 'var(--k-text-muted)', marginTop: '4px' }}>
-                    For remote or distributed team members. Deadlines still follow the organisation&rsquo;s timezone.
                   </div>
                 </div>
               </div>

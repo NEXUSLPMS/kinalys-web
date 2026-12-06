@@ -6,7 +6,8 @@ import { apiClient } from '../api/client'
 // Read-only. Server scopes everything to the caller's own tenant and never returns
 // IP addresses, Kinalys console reads, or the identity of Kinalys staff
 // (shown as "Kinalys support"). Labels + categories come from the server catalogue.
-// Times are shown in IST. Export CSV uses the same filters (and is itself audited).
+// Times are shown in the organisation's timezone, labelled. Export CSV uses the
+// same filters (and is itself audited).
 
 interface AuditEntry {
   id: string
@@ -167,7 +168,7 @@ export default function AuditLog() {
   return (
     <div className="k-page">
       <div className="k-page-title">Audit Log</div>
-      <div className="k-page-sub">Who changed what in your organisation, and when &middot; Read-only &middot; Times in IST</div>
+      <div className="k-page-sub">Who changed what in your organisation, and when &middot; Read-only &middot; Times in {zoneLabel()}</div>
 
       <div className="k-card" style={{ padding: '14px 18px', marginBottom: '16px', display: 'flex', flexWrap: 'wrap', gap: '16px', alignItems: 'flex-end' }}>
         <div>

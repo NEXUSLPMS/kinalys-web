@@ -163,6 +163,19 @@ const MODERN_ZONE: Record<string, string> = {
   'Pacific/Enderbury': 'Pacific/Kanton',
 }
 
+/** A zone id in its modern form (e.g. Asia/Calcutta -> Asia/Kolkata). */
+export function modernZone(tz: string): string {
+  return MODERN_ZONE[tz] ?? tz
+}
+
+/** The device's (browser's) own IANA zone, modernised; null if unavailable or invalid. */
+export function deviceTimeZone(): string | null {
+  try {
+    const z = Intl.DateTimeFormat().resolvedOptions().timeZone
+    return isValidTimeZone(z) ? modernZone(z) : null
+  } catch { return null }
+}
+
 /** IANA zones for a picker: modern ids, always UTC, always the current value. */
 export function timeZoneOptions(current?: string | null): string[] {
   let zones: string[] = []

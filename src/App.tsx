@@ -1,3 +1,4 @@
+import TimezonePrompt from './components/TimezonePrompt'
 import { fmtDateTime, fmtDay, setTenantTimeZone } from './utils/dates'
 import { useAuth0 } from '@auth0/auth0-react'
 import { useEffect, useState } from 'react'
@@ -52,7 +53,11 @@ interface UserProfile {
   department: string | null
   designation: string | null
   learningHoursTarget: number | null
-  tenant: { id: string; name: string; plan: string }
+  tenant: { id: string; name: string; plan: string; timeZone?: string }
+  // W54: personal display zone (null = follow the org) and the zone dates use.
+  timeZone?: string | null
+  effectiveTimeZone?: string
+  timezonePromptDeclined?: string | null
 }
 
 function LoginPage() {
@@ -151,7 +156,8 @@ function Dashboard() {
 
         if (profileData.status === 'fulfilled') {
           // Every date in the app is shown in the tenant's timezone (PRD section 14).
-          setTenantTimeZone(profileData.value.user?.tenant?.timeZone)
+          // The user's effective zone: personal if set (W54), else the org's.
+          setTenantTimeZone(profileData.value.user?.effectiveTimeZone ?? profileData.value.user?.tenant?.timeZone)
           setProfile(profileData.value.user)
         }
         if (deptData.status === 'fulfilled') setDepartments(deptData.value.departments || [])
@@ -298,6 +304,16 @@ function Dashboard() {
             Exit view-as
           </button>
         </div>
+      )}
+
+      {/* W54: offer this device's timezone when it differs (never during view-as) */}
+      {!isViewAs && profile?.effectiveTimeZone && (
+        <TimezonePrompt
+          effective={profile.effectiveTimeZone}
+          declined={profile.timezonePromptDeclined ?? null}
+          orgZone={profile.tenant.timeZone ?? 'UTC'}
+          onChanged={(tz) => setProfile(p => p ? { ...p, timeZone: tz, effectiveTimeZone: tz ?? p.tenant.timeZone ?? 'UTC' } : p)}
+        />
       )}
 
       {/* Topbar */}

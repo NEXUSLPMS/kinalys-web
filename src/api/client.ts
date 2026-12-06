@@ -129,6 +129,23 @@ export async function setTenantTimezone(timezone: string): Promise<{ timezone: s
   return response.data
 }
 
+// Personal timezones (W54). null = follow the organisation.
+export async function setMyTimezone(timezone: string | null, source: 'prompt' | 'settings'): Promise<{ timeZone: string | null; changed: boolean }> {
+  const response = await apiClient.put('/users/me/timezone', { timezone, source })
+  return response.data
+}
+
+export async function declineTimezonePrompt(detected: string): Promise<{ declined: string; changed: boolean }> {
+  const response = await apiClient.post('/users/me/timezone-prompt/decline', { detected })
+  return response.data
+}
+
+// HR admins, executives and super admins (server-enforced).
+export async function setUserTimezone(userId: string, timezone: string | null): Promise<{ timeZone: string | null; changed: boolean }> {
+  const response = await apiClient.put(`/users/${userId}/timezone`, { timezone })
+  return response.data
+}
+
 export async function getStatus() {
   const response = await apiClient.get('/status')
   return response.data

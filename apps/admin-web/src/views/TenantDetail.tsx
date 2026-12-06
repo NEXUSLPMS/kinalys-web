@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useApi, PLANS, type ApiResult, type Tenant, type TenantDetailResponse } from '../api'
-import { fmtDate, titleCase } from '../format'
+import { fmtDate, timeZoneOptions, titleCase } from '../format'
 import { ErrorBox, StatusBadge } from './ui'
 import TenantUsers from './TenantUsers'
 import ReproKit from './ReproKit'
@@ -51,6 +51,7 @@ export default function TenantDetail({ id }: { id: string }) {
             <dt>Slug</dt><dd><code>{tenant.slug}</code></dd>
             <dt>Plan</dt><dd>{titleCase(tenant.plan)}</dd>
             <dt>User limit</dt><dd>{tenant.max_users}</dd>
+            <dt>Timezone</dt><dd>{tenant.timezone || 'UTC'}</dd>
             <dt>Created</dt><dd>{fmtDate(tenant.created_at)}</dd>
             <dt>Last updated</dt><dd>{fmtDate(tenant.updated_at)}</dd>
             <dt>Tenant id</dt><dd><code className="mcp-sub">{tenant.id}</code></dd>
@@ -97,16 +98,18 @@ function EditPanel({ tenant, onSaved }: { tenant: Tenant; onSaved: () => void })
   const [name, setName] = useState(tenant.name)
   const [plan, setPlan] = useState(tenant.plan)
   const [maxUsers, setMaxUsers] = useState(String(tenant.max_users))
+  const [timezone, setTimezone] = useState(tenant.timezone || 'UTC')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<Fail | null>(null)
 
-  useEffect(() => { setName(tenant.name); setPlan(tenant.plan); setMaxUsers(String(tenant.max_users)) }, [tenant])
+  useEffect(() => { setName(tenant.name); setPlan(tenant.plan); setMaxUsers(String(tenant.max_users)); setTimezone(tenant.timezone || 'UTC') }, [tenant])
 
   const max = Number(maxUsers)
   const changes: Record<string, unknown> = {}
   if (name.trim() !== tenant.name) changes.name = name.trim()
   if (plan !== tenant.plan) changes.plan = plan
   if (max !== tenant.max_users) changes.max_users = max
+  if (timezone !== (tenant.timezone || 'UTC')) changes.timezone = timezone
   const invalid = name.trim().length < 2 || !Number.isInteger(max) || max < 1 || max > 100000
 
   async function save(e: FormEvent) {
@@ -118,7 +121,7 @@ function EditPanel({ tenant, onSaved }: { tenant: Tenant; onSaved: () => void })
     if (r.ok) { setOpen(false); onSaved() } else setErr(r)
   }
 
-  if (!open) return <div className="mcp-panel"><button className="mcp-btn mcp-btn-ghost" onClick={() => setOpen(true)}>Edit name, plan or user limit</button></div>
+  if (!open) return <div className="mcp-panel"><button className="mcp-btn mcp-btn-ghost" onClick={() => setOpen(true)}>Edit name, plan, user limit or timezone</button></div>
   return (
     <form className="mcp-panel mcp-form" onSubmit={save}>
       <h2>Edit tenant</h2>
@@ -127,6 +130,10 @@ function EditPanel({ tenant, onSaved }: { tenant: Tenant; onSaved: () => void })
         {[...new Set([...PLANS, tenant.plan])].map((p) => <option key={p} value={p}>{titleCase(p)}</option>)}
       </select></label>
       <label>User limit<input type="number" min={1} max={100000} step={1} value={maxUsers} onChange={(e) => setMaxUsers(e.target.value)} /></label>
+      <label>Timezone<select value={timezone} onChange={(e) => setTimezone(e.target.value)}>
+        {timeZoneOptions(tenant.timezone).map((z) => <option key={z} value={z}>{z}</option>)}
+      </select></label>
+      <p className="mcp-sub">The client's dates (today, deadlines, quarters) follow this zone. The console always shows IST.</p>
       {err && <ErrorBox res={err} />}
       <div className="mcp-actions">
         <button className="mcp-btn" type="submit" disabled={busy || invalid || Object.keys(changes).length === 0}>{busy ? 'Saving…' : 'Save changes'}</button>

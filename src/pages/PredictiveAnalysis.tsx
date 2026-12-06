@@ -1,3 +1,4 @@
+import { addDays, todayISO } from '../utils/dates'
 import { useState, useEffect } from 'react'
 import { getPredictiveTeam, getPredictiveMe, getMyProfile, submitEmployeeFlag, getUserScorecard } from '../api/client'
 import StatRing from '../components/StatRing'
@@ -45,11 +46,9 @@ export default function PredictiveAnalysis({ onNavigate }: { onNavigate?: (targe
 
   function applyDurationPreset(days: 30 | 60 | 90) {
     setPipDuration(days)
-    const start = new Date()
-    const end = new Date()
-    end.setDate(end.getDate() + days)
-    setPipStartDate(start.toISOString().split('T')[0])
-    setPipEndDate(end.toISOString().split('T')[0])
+    const start = todayISO() // the tenant's today (was the UTC day)
+    setPipStartDate(start)
+    setPipEndDate(addDays(start, days))
   }
 
   function isGenuineComment(text: string): boolean {
@@ -427,13 +426,13 @@ export default function PredictiveAnalysis({ onNavigate }: { onNavigate?: (targe
                         <div style={{ flex: 1 }}>
                           <div style={{ fontSize: '10px', color: 'var(--k-text-muted)', marginBottom: '3px' }}>Start Date</div>
                           <input type="date" value={pipStartDate} onChange={e => { setPipStartDate(e.target.value); setPipDuration(null) }}
-                            min={new Date().toISOString().split('T')[0]}
+                            min={todayISO()}
                             style={{ width: '100%', fontSize: '12px', padding: '7px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-input)', background: 'var(--k-bg-input)', color: 'var(--k-text-primary)', fontFamily: 'var(--k-font-sans)', boxSizing: 'border-box' }} />
                         </div>
                         <div style={{ flex: 1 }}>
                           <div style={{ fontSize: '10px', color: 'var(--k-text-muted)', marginBottom: '3px' }}>End Date</div>
                           <input type="date" value={pipEndDate} onChange={e => { setPipEndDate(e.target.value); setPipDuration(null) }}
-                            min={pipStartDate || new Date().toISOString().split('T')[0]}
+                            min={pipStartDate || todayISO()}
                             style={{ width: '100%', fontSize: '12px', padding: '7px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-input)', background: 'var(--k-bg-input)', color: 'var(--k-text-primary)', fontFamily: 'var(--k-font-sans)', boxSizing: 'border-box' }} />
                         </div>
                       </div>

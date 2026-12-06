@@ -1,3 +1,4 @@
+import { addBusinessDays, daysUntil, fmtDate, fmtDay, todayISO } from '../utils/dates'
 import { useState, useEffect } from 'react'
 import { getPendingFlags, getFlagCounts, confirmFlagConversation, delegateFlag, getHrExecutives, confirmPipClosure } from '../api/client'
 
@@ -47,9 +48,7 @@ function matchesTile(f: any, tile: TileKey | null): boolean {
 
 // Backfill-planning helpers (decision 62: Ending Soon = past midpoint, proportional to PIP duration)
 function daysRemaining(endDate: string): number {
-  const end = new Date(endDate)
-  const today = new Date()
-  return Math.ceil((end.getTime() - today.getTime()) / (1000 * 60 * 60 * 24))
+  return daysUntil(endDate) // calendar days from the tenant's today
 }
 function pipDurationDays(f: any): number | null {
   if (!f.pip_start_date || !f.pip_end_date) return null
@@ -161,13 +160,7 @@ export default function HrFlagsInbox({ onNavigate }: { onNavigate?: (nav: string
 
   // Default due date - 3 business days from today
   function getDefaultDueDate() {
-    const d = new Date()
-    let added = 0
-    while (added < 3) {
-      d.setDate(d.getDate() + 1)
-      if (d.getDay() !== 0 && d.getDay() !== 6) added++
-    }
-    return d.toISOString().split('T')[0]
+    return addBusinessDays(todayISO(), 3)
   }
 
   const allFlags: any[] = data?.flags || []
@@ -272,7 +265,7 @@ export default function HrFlagsInbox({ onNavigate }: { onNavigate?: (nav: string
             <div style={{ textAlign: 'right', minWidth: '120px' }}>
               <div style={{ fontSize: '10px', color: 'var(--k-text-muted)' }}>Next seat at risk</div>
               <div style={{ fontSize: '15px', fontWeight: 700, color: 'var(--k-text-primary)' }}>
-                {nextAtRisk ? new Date(nextAtRisk).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '\u2014'}
+                {nextAtRisk ? fmtDay(nextAtRisk) : '\u2014'}
               </div>
             </div>
           </div>
@@ -340,7 +333,7 @@ export default function HrFlagsInbox({ onNavigate }: { onNavigate?: (nav: string
                       {isPip ? 'PIP' : 'RELEASE'}
                     </span>
                     <span style={{ fontSize: '11px', color: 'var(--k-text-muted)' }}>
-                      {new Date(flag.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+                      {fmtDate(flag.created_at, { day: 'numeric', month: 'short' })}
                     </span>
                   </div>
                 </div>
@@ -398,7 +391,7 @@ export default function HrFlagsInbox({ onNavigate }: { onNavigate?: (nav: string
                       <div style={{ fontSize: '10px', color: 'var(--k-text-muted)', marginBottom: '2px' }}>Duration</div>
                       <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--k-text-primary)' }}>
                         {selectedFlag.pip_form_data.duration_days ? `${selectedFlag.pip_form_data.duration_days} days` : '-'}
-                        {selectedFlag.pip_start_date ? ` \u00b7 ${new Date(selectedFlag.pip_start_date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} to ${new Date(selectedFlag.pip_end_date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}` : ''}
+                        {selectedFlag.pip_start_date ? ` \u00b7 ${fmtDay(selectedFlag.pip_start_date)} to ${fmtDay(selectedFlag.pip_end_date)}` : ''}
                       </div>
                     </div>
                     <div style={{ background: 'var(--k-bg-card)', borderRadius: 'var(--k-radius-md)', padding: '8px 10px' }}>
@@ -571,7 +564,7 @@ export default function HrFlagsInbox({ onNavigate }: { onNavigate?: (nav: string
                   </select>
 
                   <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--k-text-muted)', marginBottom: '4px' }}>DUE DATE (TAT)</div>
-                  <input type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} min={new Date().toISOString().split('T')[0]}
+                  <input type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} min={todayISO()}
                     style={{ width: '100%', fontSize: '12px', padding: '8px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-input)', background: 'var(--k-bg-input)', color: 'var(--k-text-primary)', fontFamily: 'var(--k-font-sans)', marginBottom: '10px', boxSizing: 'border-box' }} />
 
                   <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--k-text-muted)', marginBottom: '4px' }}>DELEGATION NOTES &mdash; MANDATORY</div>

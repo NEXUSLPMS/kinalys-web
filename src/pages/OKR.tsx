@@ -1,3 +1,4 @@
+import { tenantParts } from '../utils/dates'
 import { useState, useEffect } from 'react'
 import {
   getOkrObjectives, createOkrObjective, updateOkrObjective,
@@ -64,10 +65,11 @@ const STATUS_COLORS: Record<string, string> = {
   completed: 'var(--k-success-text)',
 }
 
-const CURRENT_YEAR = new Date().getFullYear()
-const CURRENT_QUARTER = Math.ceil((new Date().getMonth() + 1) / 3)
 
 export default function OKR() {
+  // The tenant's current year/quarter (PRD section 14) -- read at render, after
+  // the tenant zone is known (a module-level constant was fixed at import time).
+  const { year: CURRENT_YEAR, quarter: CURRENT_QUARTER } = tenantParts()
   const [objectives, setObjectives] = useState<Objective[]>([])
   const [keyResults, setKeyResults] = useState<Record<string, KeyResult[]>>({})
   const [summary, setSummary] = useState<Summary | null>(null)

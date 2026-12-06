@@ -1,3 +1,4 @@
+import { fmtDate } from './dates'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import ExcelJS from 'exceljs'
@@ -65,7 +66,7 @@ export function exportCOPCPDF(employee: any, cycle: string) {
   doc.setFont('helvetica', 'normal')
   doc.setTextColor(...muted)
   doc.text(`Department: ${employee.department_name || '—'}`, 14, 38)
-  doc.text(`Generated: ${new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}`, 14, 44)
+  doc.text(`Generated: ${fmtDate(new Date(), { day: 'numeric', month: 'long', year: 'numeric' })}`, 14, 44)
 
   // COPC Index badge
   doc.setFillColor(...teal)
@@ -172,7 +173,7 @@ export async function exportCOPCXLSX(employees: any[], summary: any, cycle: stri
   // Summary sheet
   const summaryData = [
     ['KINALYS — COPC Performance Report', '', '', ''],
-    [`Cycle: ${cycle}`, '', `Generated: ${new Date().toLocaleDateString('en-IN')}`, ''],
+    [`Cycle: ${cycle}`, '', `Generated: ${fmtDate(new Date(), { day: 'numeric', month: 'numeric', year: 'numeric' })}`, ''],
     ['', '', '', ''],
     ['SUMMARY', '', '', ''],
     ['Team Average COPC Index', `${summary.avg_copc_index}%`, '', ''],
@@ -236,7 +237,7 @@ export function exportSixSigmaPDF(employee: any, cycle: string) {
   doc.setFont('helvetica', 'normal')
   doc.setTextColor(...muted)
   doc.text(`Department: ${employee.department_name || '—'}`, 14, 38)
-  doc.text(`Generated: ${new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}`, 14, 44)
+  doc.text(`Generated: ${fmtDate(new Date(), { day: 'numeric', month: 'long', year: 'numeric' })}`, 14, 44)
 
   // Sigma badge
   const sigmaColor = employee.sigma_score >= 4 ? [5, 150, 105] : employee.sigma_score >= 3 ? [217, 119, 6] : [220, 38, 38]
@@ -345,7 +346,7 @@ export async function exportSixSigmaXLSX(employees: any[], summary: any, cycle: 
   // Summary sheet
   const summaryData = [
     ['KINALYS — Six Sigma Performance Report', '', '', ''],
-    [`Cycle: ${cycle}`, '', `Generated: ${new Date().toLocaleDateString('en-IN')}`, ''],
+    [`Cycle: ${cycle}`, '', `Generated: ${fmtDate(new Date(), { day: 'numeric', month: 'numeric', year: 'numeric' })}`, ''],
     ['', '', '', ''],
     ['SUMMARY', '', '', ''],
     ['Average Sigma Level', `${summary.avg_sigma}σ`, '', ''],

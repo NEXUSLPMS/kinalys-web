@@ -1,3 +1,4 @@
+import { fmtDateTime } from '../utils/dates'
 import { useState, useEffect } from 'react'
 import { getBrief } from '../api/client'
 
@@ -19,11 +20,7 @@ interface Props {
 
 function formatDateTime(iso: string): string {
   if (!iso) return ''
-  const d = new Date(iso)
-  return d.toLocaleString('en-GB', {
-    day: '2-digit', month: 'short', year: 'numeric',
-    hour: '2-digit', minute: '2-digit',
-  })
+  return fmtDateTime(iso)
 }
 
 export function BriefViewerModal({ departureId, employeeName, onClose }: Props) {

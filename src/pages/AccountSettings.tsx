@@ -1,3 +1,4 @@
+import { fmtDate, tenantParts } from '../utils/dates'
 import { useAuth0 } from '@auth0/auth0-react'
 import { useKinalysTheme, ThemeId } from '../contexts/KinalysTheme'
 import { useState, useEffect } from 'react'
@@ -80,8 +81,9 @@ export default function AccountSettings({ onBack }: { onBack: () => void }) {
   const availableThemes = themes.filter((t: Theme) => t.available)
   const allAvailable = availableThemes
   const isSystemDark = window.matchMedia('(prefers-color-scheme: dark)').matches
-  const isWeekend = [0, 6].includes(new Date().getDay())
-  const month = new Date().getMonth() + 1
+  // The tenant's weekday and month (PRD section 14), not the browser's.
+  const { weekday: todayWeekday, month } = tenantParts()
+  const isWeekend = [0, 6].includes(todayWeekday)
 
   // ── System mode — watch OS preference in real time ───────────
   useEffect(() => {
@@ -444,7 +446,7 @@ export default function AccountSettings({ onBack }: { onBack: () => void }) {
                   <div>
                     <div style={{ fontWeight: 600 }}>Light Professional</div>
                     <div style={{ fontSize: '11px', color: 'var(--k-text-muted)' }}>
-                      {new Date().toLocaleString('default', { month: 'long', year: 'numeric' })}
+                      {fmtDate(new Date(), { month: 'long', year: 'numeric' })}
                     </div>
                   </div>
                 </div>

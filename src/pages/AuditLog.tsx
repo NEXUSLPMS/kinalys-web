@@ -1,3 +1,4 @@
+import { addDays, dayStartISO, fmtDateTime, todayISO, zoneLabel } from '../utils/dates'
 import { useCallback, useEffect, useState } from 'react'
 import { apiClient } from '../api/client'
 
@@ -30,23 +31,19 @@ const EMPTY: Filters = { category: '', who: '', from: '', to: '', entity_id: '' 
 const LABEL_STYLE = { fontSize: '10px', fontWeight: 700, letterSpacing: '1px', color: 'var(--k-text-muted)', marginBottom: '6px' } as const
 const INPUT_STYLE = { padding: '7px 10px', fontSize: '13px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-default)', background: 'var(--k-bg-input)', color: 'var(--k-text-primary)' } as const
 
-const fmtWhen = (iso: string) =>
-  new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)) + ' IST'
+// Shown in the tenant's timezone, labelled (e.g. "IST") -- PRD section 14.
+const fmtWhen = (iso: string) => `${fmtDateTime(iso)} ${zoneLabel(new Date(iso))}`
 
-// A picked date is an IST calendar day: [00:00 IST, next 00:00 IST)
-const istStart = (d: string) => `${d}T00:00:00+05:30`
-const istNextDay = (d: string) => {
-  const t = new Date(`${d}T00:00:00+05:30`)
-  t.setUTCDate(t.getUTCDate() + 1)
-  return t.toISOString()
-}
+// A picked date is a calendar day in the tenant's zone: [its 00:00, the next day's 00:00)
+const dayStart = (d: string) => dayStartISO(d)
+const nextDayStart = (d: string) => dayStartISO(addDays(d, 1))
 
 function toParams(f: Filters): Record<string, string> {
   const p: Record<string, string> = {}
   if (f.category) p.category = f.category
   if (f.who.trim()) p.who = f.who.trim()
-  if (f.from) p.from = istStart(f.from)
-  if (f.to) p.to = istNextDay(f.to)
+  if (f.from) p.from = dayStart(f.from)
+  if (f.to) p.to = nextDayStart(f.to)
   if (f.entity_id) p.entity_id = f.entity_id
   return p
 }
@@ -148,7 +145,7 @@ export default function AuditLog() {
       const url = URL.createObjectURL(r.data)
       const a = document.createElement('a')
       a.href = url
-      a.download = `audit-log-${new Date().toISOString().slice(0, 10)}.csv`
+      a.download = `audit-log-${todayISO()}.csv`
       a.click()
       URL.revokeObjectURL(url)
       if (r.headers?.['x-audit-truncated'] === 'true') setError('The export was limited to the newest 10,000 events. Narrow the filters to export the rest.')

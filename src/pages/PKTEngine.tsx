@@ -1,3 +1,4 @@
+import { fmtDateTime } from '../utils/dates'
 import { useState, useEffect, useRef } from 'react'
 import { startPktTest, submitPktTest, getPktHistory } from '../api/client'
 
@@ -227,7 +228,7 @@ export default function PKTEngine() {
                         {h.correct_answers}/{h.total_questions} correct
                       </div>
                       <div style={{ fontSize: '11px', color: 'var(--k-text-muted)', marginTop: '2px' }}>
-                        {new Date(h.completed_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                        {fmtDateTime(h.completed_at, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
                         {h.time_taken_seconds > 0 && ` · ${formatTime(h.time_taken_seconds)}`}
                       </div>
                     </div>

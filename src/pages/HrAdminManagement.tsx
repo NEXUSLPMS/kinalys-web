@@ -1,3 +1,4 @@
+import { fmtDate } from '../utils/dates'
 import { useState, useEffect } from 'react'
 import { getHrAdmins } from '../api/client'
 
@@ -84,7 +85,7 @@ export default function HrAdminManagement() {
               HR Admin
             </span>
             <div style={{ fontSize: '11px', color: 'var(--k-text-muted)' }}>
-              Since {new Date(admin.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+              Since {fmtDate(admin.created_at)}
             </div>
           </div>
         ))}

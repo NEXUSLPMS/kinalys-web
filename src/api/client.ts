@@ -123,6 +123,12 @@ export async function updateTenantSettings(settings: Record<string, any>) {
   return response.data
 }
 
+// Super admin only (server-enforced). Returns { timezone, changed }.
+export async function setTenantTimezone(timezone: string): Promise<{ timezone: string; changed: boolean }> {
+  const response = await apiClient.put('/tenant/timezone', { timezone })
+  return response.data
+}
+
 export async function getStatus() {
   const response = await apiClient.get('/status')
   return response.data

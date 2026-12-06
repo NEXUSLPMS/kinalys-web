@@ -1,3 +1,4 @@
+import { fmtDate as fmtInstant, fmtDateTime } from '../utils/dates'
 import { useState, useEffect, useCallback } from 'react'
 import { listDepartures, getDeparture, generateBrief } from '../api/client'
 import { BriefViewerModal } from '../components/BriefViewerModal'
@@ -70,17 +71,12 @@ const BRIEF_COLORS: Record<string, { color: string; bg: string }> = {
 
 function formatDate(iso: string): string {
   if (!iso) return ''
-  const d = new Date(iso)
-  return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+  return fmtInstant(iso)
 }
 
 function formatDateTime(iso: string): string {
   if (!iso) return ''
-  const d = new Date(iso)
-  return d.toLocaleString('en-GB', {
-    day: '2-digit', month: 'short', year: 'numeric',
-    hour: '2-digit', minute: '2-digit',
-  })
+  return fmtDateTime(iso)
 }
 
 export default function HrDeparturesInbox() {

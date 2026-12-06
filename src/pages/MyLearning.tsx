@@ -1,3 +1,4 @@
+import { fmtDate } from '../utils/dates'
 import { useState, useEffect } from 'react'
 import { getMyLearning, getLmsStats, updateCourseProgress } from '../api/client'
 import CourseViewer from './CourseViewer'
@@ -207,7 +208,7 @@ export default function MyLearning() {
                       ) : (
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                           <span style={{ fontSize: '12px', color: 'var(--k-success-text)', fontWeight: 600 }}>
-                            Completed {enrollment.completed_at ? new Date(enrollment.completed_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : ''}
+                            Completed {enrollment.completed_at ? fmtDate(enrollment.completed_at) : ''}
                           </span>
                           <span style={{ fontSize: '12px', color: 'var(--k-success-text)', fontWeight: 700 }}>
                             +{enrollment.duration_hours} hrs added to your scorecard

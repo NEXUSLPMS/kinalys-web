@@ -1,6 +1,6 @@
 import {
   addBusinessDays, addDays, dayPart, dayStartISO, daysBetween, daysUntil, fmtDate, fmtDateTime, fmtDay,
-  setTenantTimeZone, tenantParts, tenantTimeZone, todayISO, zoneLabel,
+  setTenantTimeZone, tenantParts, tenantTimeZone, timeZoneOptions, todayISO, zoneLabel,
 } from './dates'
 
 // 2026-12-31 20:00 UTC = 2027-01-01 01:30 IST: day, month, quarter and year all differ.
@@ -70,5 +70,14 @@ describe('tenant timezone', () => {
     expect(dayStartISO('2026-03-09')).toBe('2026-03-09T04:00:00.000Z')
     setTenantTimeZone('UTC')
     expect(dayStartISO('2026-12-04')).toBe('2026-12-04T00:00:00.000Z')
+  })
+
+  test('timeZoneOptions: modern ids, UTC and the current value are always offered', () => {
+    const z = timeZoneOptions('Etc/GMT-14')
+    expect(z).toContain('Asia/Kolkata')
+    expect(z).not.toContain('Asia/Calcutta')
+    expect(z).toContain('UTC')
+    expect(z).toContain('Etc/GMT-14')
+    expect([...z].sort()).toEqual(z)
   })
 })

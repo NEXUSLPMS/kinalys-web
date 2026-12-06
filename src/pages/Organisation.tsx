@@ -1,3 +1,4 @@
+import TimezoneSettings from '../components/TimezoneSettings'
 import { fmtDateTime, fmtDay } from '../utils/dates'
 import { useState, useEffect } from 'react'
 import { getTenantSettings, updateTenantSettings, triggerHrisSync, getHrisSyncHistory } from '../api/client'
@@ -65,7 +66,7 @@ export default function Organisation() {
   const [saved, setSaved] = useState(false)
   const [savedMessage, setSavedMessage] = useState('Saved')
   const [error, setError] = useState<string | null>(null)
-  const [activeTab, setActiveTab] = useState<'modules' | 'methodology' | 'hris' | 'features'>('modules')
+  const [activeTab, setActiveTab] = useState<'modules' | 'methodology' | 'hris' | 'features' | 'timezone'>('modules')
   const [syncing, setSyncing] = useState(false)
   const [syncResult, setSyncResult] = useState<any>(null)
   const [syncHistory, setSyncHistory] = useState<any[]>([])
@@ -150,7 +151,8 @@ export default function Organisation() {
             ['methodology', 'Methodology'],
             ['hris', 'HRIS Sync'],
             ['features', 'Features'],
-          ] as ['modules' | 'methodology' | 'hris' | 'features', string][]).map(([tab, label]) => (
+            ['timezone', 'Timezone'],
+          ] as ['modules' | 'methodology' | 'hris' | 'features' | 'timezone', string][]).map(([tab, label]) => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
@@ -201,6 +203,8 @@ export default function Organisation() {
             <div style={{ fontSize: '12px', color: 'var(--k-text-muted)', textAlign: 'center' }}>Upgrades take effect immediately · Downgrades activate on the 1st of the following month</div>
           </div>
         )}
+
+        {activeTab === 'timezone' && <TimezoneSettings />}
 
         {activeTab === 'methodology' && (
           <div>

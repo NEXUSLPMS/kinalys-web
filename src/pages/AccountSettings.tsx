@@ -1,3 +1,4 @@
+import MyTimezoneSettings from '../components/MyTimezoneSettings'
 import { fmtDate, tenantParts } from '../utils/dates'
 import { useAuth0 } from '@auth0/auth0-react'
 import { useKinalysTheme, ThemeId } from '../contexts/KinalysTheme'
@@ -175,6 +176,9 @@ export default function AccountSettings({ onBack }: { onBack: () => void }) {
               </button>
             </div>
           </div>
+
+          {/* W54: personal timezone */}
+          <MyTimezoneSettings />
 
           {/* Theme Mode selector */}
           <div className="k-card">

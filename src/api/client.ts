@@ -532,18 +532,19 @@ export async function getMyTalentPosition() {
   return response.data
 }
 
-export async function getMyAlerts() {
-  const response = await apiClient.get('/alerts/my')
+// The bell (W48): the caller's own notifications, newest first.
+export async function getMyNotifications(): Promise<{ items: { id: string; kind: string; title: string; body: string; created_at: string; read: boolean }[]; unread_count: number }> {
+  const response = await apiClient.get('/notifications')
   return response.data
 }
 
-export async function markAlertRead(id: string) {
-  const response = await apiClient.put(`/alerts/${id}/read`)
+export async function markNotificationRead(id: string) {
+  const response = await apiClient.put(`/notifications/${id}/read`)
   return response.data
 }
 
-export async function markAllAlertsRead() {
-  const response = await apiClient.put('/alerts/read-all')
+export async function markAllNotificationsRead() {
+  const response = await apiClient.put('/notifications/read-all')
   return response.data
 }
 

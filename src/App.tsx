@@ -3,7 +3,7 @@ import { fmtDateTime, fmtDay, setTenantTimeZone } from './utils/dates'
 import { useAuth0 } from '@auth0/auth0-react'
 import { useEffect, useState } from 'react'
 import { ViewAsProvider, useViewAs } from './contexts/ViewAs'
-import { setAuthToken, getMyProfile, getDepartments, getDashboardStats, getMyAlerts, markAlertRead, markAllAlertsRead, getMyTalentPosition, getMyPip, acknowledgePip, getPrivacyStatus, TENANT_SUSPENDED_EVENT, ACCESS_REVOKED_EVENT, SESSION_REVOKED_EVENT } from './api/client'
+import { setAuthToken, getMyProfile, getDepartments, getDashboardStats, getMyNotifications, markNotificationRead, markAllNotificationsRead, getMyTalentPosition, getMyPip, acknowledgePip, getPrivacyStatus, TENANT_SUSPENDED_EVENT, ACCESS_REVOKED_EVENT, SESSION_REVOKED_EVENT } from './api/client'
 import { PrivacyAcknowledgementModal } from './components/PrivacyAcknowledgementModal'
 import TenantSuspended from './components/TenantSuspended'
 import Organisation from './pages/Organisation'
@@ -143,7 +143,7 @@ function Dashboard() {
 
         // Phase 2: only now dispatch the parallel data calls — every one carries the
         // bearer header set in Phase 1.
-        const [profileData, deptData, statsData, talentData, alertsData, pipData, privacyData] = await Promise.allSettled([getMyProfile(), getDepartments(), getDashboardStats(), getMyTalentPosition(), getMyAlerts(), getMyPip(), getPrivacyStatus()])
+        const [profileData, deptData, statsData, talentData, alertsData, pipData, privacyData] = await Promise.allSettled([getMyProfile(), getDepartments(), getDashboardStats(), getMyTalentPosition(), getMyNotifications(), getMyPip(), getPrivacyStatus()])
 
         // View-as: if the target's profile can't be loaded, NEVER keep showing
         // the viewer's own (cached) screens under a "viewing as" banner —
@@ -164,7 +164,7 @@ function Dashboard() {
         if (statsData.status === 'fulfilled') setDashStats(statsData.value)
         if (talentData.status === 'fulfilled') setTalentPosition(talentData.value)
         if (alertsData.status === 'fulfilled') {
-          setAlerts(alertsData.value.alerts || [])
+          setAlerts(alertsData.value.items || [])
           setUnreadCount(alertsData.value.unread_count || 0)
         }
         if (pipData.status === 'fulfilled') setMyPip(pipData.value.pip)
@@ -539,11 +539,11 @@ function Dashboard() {
                 <div style={{ position: 'relative', marginRight: '12px' }}>
                   <button
                     onClick={() => setShowAlerts(!showAlerts)}
-                    aria-label={unreadCount > 0 ? `Alerts, ${unreadCount} unread` : 'Alerts'}
+                    aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
                     aria-expanded={showAlerts}
                     style={{ position: 'relative', background: 'none', border: 'none', cursor: 'pointer', padding: '6px', borderRadius: 'var(--k-radius-md)', color: 'var(--k-text-muted)', fontSize: '18px' }}
                   >
-                    🔔
+                    {'\uD83D\uDD14'}
                     {unreadCount > 0 && (
                       <span style={{ position: 'absolute', top: '2px', right: '2px', background: '#EF4444', color: 'white', borderRadius: '50%', width: '16px', height: '16px', fontSize: '10px', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         {unreadCount > 9 ? '9+' : unreadCount}
@@ -554,32 +554,31 @@ function Dashboard() {
                     <div className="k-alert-dropdown" style={{ position: 'absolute', right: 0, maxWidth: 'calc(100vw - 20px)', top: '40px', width: 'min(380px, calc(100vw - 20px))', background: 'var(--k-bg-surface)', border: '1px solid var(--k-border-default)', borderRadius: 'var(--k-radius-lg)', boxShadow: 'var(--k-shadow-lg)', zIndex: 1000, maxHeight: '480px', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
                       <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--k-border-default)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--k-text-primary)' }}>
-                          Alerts {unreadCount > 0 && <span style={{ fontSize: '12px', color: 'white', background: '#EF4444', padding: '1px 7px', borderRadius: '10px', marginLeft: '6px' }}>{unreadCount}</span>}
+                          Notifications {unreadCount > 0 && <span style={{ fontSize: '12px', color: 'white', background: '#EF4444', padding: '1px 7px', borderRadius: '10px', marginLeft: '6px' }}>{unreadCount}</span>}
                         </div>
                         {unreadCount > 0 && (
-                          <button onClick={async () => { await markAllAlertsRead(); setAlerts(prev => prev.map(a => ({ ...a, is_read: true }))); setUnreadCount(0) }} style={{ fontSize: '11px', color: 'var(--k-brand-primary)', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'var(--k-font-sans)', fontWeight: 600 }}>
+                          <button onClick={async () => { await markAllNotificationsRead(); setAlerts(prev => prev.map(a => ({ ...a, read: true }))); setUnreadCount(0) }} style={{ fontSize: '11px', color: 'var(--k-brand-primary)', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'var(--k-font-sans)', fontWeight: 600 }}>
                             Mark all read
                           </button>
                         )}
-                        <button onClick={() => setShowAlerts(false)} aria-label="Close alerts" style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '16px', color: 'var(--k-text-muted)', padding: '0 4px', lineHeight: 1 }}>✖</button>
+                        <button onClick={() => setShowAlerts(false)} aria-label="Close notifications" style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '16px', color: 'var(--k-text-muted)', padding: '0 4px', lineHeight: 1 }}>{'\u2716'}</button>
                       </div>
                       <div style={{ overflowY: 'auto', flex: 1 }}>
                         {alerts.length === 0 ? (
                           <div style={{ padding: '32px', textAlign: 'center', color: 'var(--k-text-muted)', fontSize: '13px' }}>
-                            <div style={{ fontSize: '28px', marginBottom: '8px' }}>✅</div>
-                            No alerts — all KPIs on track
+                            No notifications yet
                           </div>
                         ) : (
-                          alerts.map((alert: any) => (
-                            <div key={alert.id} onClick={async () => { if (!alert.is_read) { await markAlertRead(alert.id); setAlerts(prev => prev.map(a => a.id === alert.id ? { ...a, is_read: true } : a)); setUnreadCount(prev => Math.max(0, prev - 1)) } }} style={{ padding: '14px 16px', borderBottom: '1px solid var(--k-border-default)', background: alert.is_read ? 'transparent' : '#FFFBEB', cursor: alert.is_read ? 'default' : 'pointer' }}>
+                          alerts.map((n: any) => (
+                            <div key={n.id} onClick={async () => { if (!n.read) { await markNotificationRead(n.id); setAlerts(prev => prev.map(a => a.id === n.id ? { ...a, read: true } : a)); setUnreadCount(prev => Math.max(0, prev - 1)) } }} style={{ padding: '14px 16px', borderBottom: '1px solid var(--k-border-default)', background: n.read ? 'transparent' : 'var(--k-warning-bg)', cursor: n.read ? 'default' : 'pointer' }}>
                               <div style={{ display: 'flex', gap: '10px', alignItems: 'flex-start' }}>
-                                <span style={{ fontSize: '16px' }}>⚠️</span>
+                                <span style={{ fontSize: '16px' }}>{'\uD83D\uDCDA'}</span>
                                 <div style={{ flex: 1 }}>
-                                  <div style={{ fontSize: '12px', fontWeight: 700, color: '#B45309', marginBottom: '3px' }}>{alert.kpi_name}</div>
-                                  <div style={{ fontSize: '11px', color: 'var(--k-text-secondary)', lineHeight: 1.4 }}>{alert.message}</div>
-                                  <div style={{ fontSize: '10px', color: 'var(--k-text-muted)', marginTop: '4px' }}>Score: {Number(alert.current_score).toFixed(1)}% · {fmtDateTime(alert.fired_at, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>
+                                  <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--k-text-primary)', marginBottom: '3px' }}>{n.title}</div>
+                                  <div style={{ fontSize: '11px', color: 'var(--k-text-secondary)', lineHeight: 1.4 }}>{n.body}</div>
+                                  <div style={{ fontSize: '10px', color: 'var(--k-text-muted)', marginTop: '4px' }}>{fmtDateTime(n.created_at, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>
                                 </div>
-                                {!alert.is_read && <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#EF4444', flexShrink: 0, marginTop: '4px' }} />}
+                                {!n.read && <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#EF4444', flexShrink: 0, marginTop: '4px' }} />}
                               </div>
                             </div>
                           ))

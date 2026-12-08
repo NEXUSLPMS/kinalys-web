@@ -26,7 +26,7 @@ interface Props {
   enrollmentId?: string
   sectionId: string
   title: string
-  onSectionComplete?: (course: { progress_pct: number; completed: boolean } | null) => void
+  onSectionComplete?: (course: { progress_pct: number; completed: boolean; assessment_due?: boolean } | null) => void
   // Preview mode (learning team): launches without an enrolment and saves nothing.
   preview?: { courseId: string; onReport: (r: PreviewReport) => void }
 }

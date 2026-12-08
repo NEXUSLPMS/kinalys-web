@@ -2,6 +2,7 @@ import { fmtDate } from '../utils/dates'
 import { useState, useEffect } from 'react'
 import { getMyLearning, getLmsStats } from '../api/client'
 import CourseViewer from './CourseViewer'
+import CourseAssessment from '../components/pkt/CourseAssessment'
 
 const DIFFICULTY_CONFIG: Record<string, { color: string; bg: string }> = {
   beginner:     { color: 'var(--k-success-text)', bg: 'var(--k-success-bg)' },
@@ -12,6 +13,7 @@ const DIFFICULTY_CONFIG: Record<string, { color: string; bg: string }> = {
 const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string }> = {
   enrolled:    { label: 'Not Started', color: 'var(--k-text-muted)',    bg: 'var(--k-bg-page)' },
   in_progress: { label: 'In Progress', color: 'var(--k-warning-text)', bg: 'var(--k-warning-bg)' },
+  assessment_due: { label: 'Assessment due', color: 'var(--k-brand-primary)', bg: 'var(--k-brand-faint)' },
   completed:   { label: 'Completed',   color: 'var(--k-success-text)', bg: 'var(--k-success-bg)' },
 }
 
@@ -22,6 +24,7 @@ export default function MyLearning() {
   const [error, setError] = useState<string | null>(null)
   const [filter, setFilter] = useState<'all' | 'in_progress' | 'completed' | 'enrolled'>('all')
   const [viewingCourse, setViewingCourse] = useState<any>(null)
+  const [assessing, setAssessing] = useState<any>(null)
 
   useEffect(() => { loadData() }, []) // eslint-disable-line
 
@@ -38,7 +41,13 @@ export default function MyLearning() {
     }
   }
 
-  const filtered = enrollments.filter(e => filter === 'all' || e.status === filter)
+  // 'In Progress' includes courses whose assessment is still to pass (W3).
+  const inFilter = (e: any, f: string) => f === 'all' || e.status === f || (f === 'in_progress' && e.status === 'assessment_due')
+  const filtered = enrollments.filter(e => inFilter(e, filter))
+
+  if (assessing) return (
+    <CourseAssessment enrollmentId={assessing.id} courseTitle={assessing.title} onBack={() => { setAssessing(null); loadData() }} />
+  )
 
   if (viewingCourse) return (
     <CourseViewer
@@ -123,7 +132,7 @@ export default function MyLearning() {
         <div style={{ display: 'flex', gap: '4px', marginBottom: '20px', background: 'var(--k-bg-page)', padding: '4px', borderRadius: 'var(--k-radius-md)', width: 'fit-content' }}>
           {([['all', 'All'], ['in_progress', 'In Progress'], ['enrolled', 'Not Started'], ['completed', 'Completed']] as const).map(([val, label]) => (
             <button key={val} onClick={() => setFilter(val)} style={{ padding: '6px 16px', borderRadius: 'var(--k-radius-md)', border: 'none', background: filter === val ? 'var(--k-bg-surface)' : 'transparent', color: filter === val ? 'var(--k-text-primary)' : 'var(--k-text-muted)', fontFamily: 'var(--k-font-sans)', fontSize: '13px', fontWeight: filter === val ? 600 : 400, cursor: 'pointer', boxShadow: filter === val ? 'var(--k-shadow-sm)' : 'none' }}>
-              {label} {val !== 'all' && `(${enrollments.filter(e => e.status === val).length})`}
+              {label} {val !== 'all' && `(${enrollments.filter(e => inFilter(e, val)).length})`}
             </button>
           ))}
         </div>
@@ -171,11 +180,20 @@ export default function MyLearning() {
                         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                           <span style={{ fontSize: '12px', color: 'var(--k-text-muted)' }}>{Math.round(progress)}% complete</span>
                           <div style={{ display: 'flex', gap: '6px', marginLeft: 'auto' }}>
+                            {enrollment.status === 'assessment_due' && (
+                              <button
+                                type="button"
+                                onClick={() => setAssessing(enrollment)}
+                                style={{ fontSize: '11px', padding: '4px 12px', borderRadius: 'var(--k-radius-md)', border: 'none', background: 'var(--k-brand-primary)', color: 'white', cursor: 'pointer', fontFamily: 'var(--k-font-sans)', fontWeight: 700 }}
+                              >
+                                Take assessment
+                              </button>
+                            )}
                             <button
                               onClick={() => setViewingCourse(enrollment)}
                               style={{ fontSize: '11px', padding: '4px 12px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-brand-primary)', background: 'var(--k-brand-faint)', color: 'var(--k-brand-primary)', cursor: 'pointer', fontFamily: 'var(--k-font-sans)', fontWeight: 600 }}
                             >
-                              {enrollment.progress_pct > 0 ? 'Continue' : 'Start Learning'}
+                              {enrollment.status === 'assessment_due' ? 'Review modules' : enrollment.progress_pct > 0 ? 'Continue' : 'Start Learning'}
                             </button>
                           </div>
                         </div>

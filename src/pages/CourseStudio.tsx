@@ -4,6 +4,7 @@ import {
   StudioCourse, StudioCourseInput,
 } from '../api/client'
 import ScormPlayer, { ScormPlayerHandle, PreviewReport } from '../components/ScormPlayer'
+import CourseAssessmentPanel from '../components/pkt/CourseAssessmentPanel'
 
 // Course Studio (W1). For the learning team (L&D / T&D) only -- the API checks
 // membership on every call. A course starts as a DRAFT (learners never see it),
@@ -143,6 +144,7 @@ export default function CourseStudio() {
   const [confirmPublish, setConfirmPublish] = useState<string | null>(null)
   const [publishing, setPublishing] = useState<string | null>(null)
   const [previewing, setPreviewing] = useState<StudioCourse | null>(null)
+  const [assessing, setAssessing] = useState<StudioCourse | null>(null)
 
   async function load() {
     try {
@@ -254,6 +256,12 @@ export default function CourseStudio() {
           </div>
         )}
 
+        {assessing && (
+          <div style={{ background: 'var(--k-bg-surface)', border: '1px solid var(--k-border-default)', borderRadius: 'var(--k-radius-lg)', padding: '20px', marginBottom: '24px' }}>
+            <CourseAssessmentPanel courseId={assessing.id} courseTitle={assessing.title} onClose={() => setAssessing(null)} />
+          </div>
+        )}
+
         {previewing && (
           <div style={{ background: 'var(--k-bg-surface)', border: '1px solid var(--k-border-default)', borderRadius: 'var(--k-radius-lg)', padding: '20px', marginBottom: '24px' }}>
             <CoursePreview course={previewing} onClose={() => setPreviewing(null)} />
@@ -347,6 +355,7 @@ export default function CourseStudio() {
                     {sections > 0 && (
                       <button type="button" onClick={() => { setError(null); setNotice(null); setPreviewing(c) }} disabled={previewing?.id === c.id} style={btn(false, previewing?.id === c.id)}>Preview</button>
                     )}
+                    <button type="button" onClick={() => { setError(null); setNotice(null); setAssessing(c) }} disabled={assessing?.id === c.id} style={btn(false, assessing?.id === c.id)}>Assessment</button>
                     {isDraft && (
                       <label style={{ ...btn(false, !!uploading), display: 'inline-block' }}>
                         {busy ? `Uploading\u2026 ${uploading?.pct}%` : 'Add SCORM package (.zip)'}

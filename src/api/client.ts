@@ -621,8 +621,13 @@ export async function markAllNotificationsRead() {
   return response.data
 }
 
-export async function getPktQuestions() {
-  const response = await apiClient.get('/pkt/questions')
+// -- Assessment engine (W3): processes, banks, schedules, tests, course assessments --
+export type PktBank = { process_id?: string; course_id?: string; bank?: 'general' | 'process' | 'course' | 'all' }
+
+export async function getPktQuestions(bank: PktBank = {}) {
+  const params = new URLSearchParams()
+  Object.entries(bank).forEach(([k, v]) => { if (v) params.append(k, String(v)) })
+  const response = await apiClient.get(`/pkt/questions${params.toString() ? `?${params.toString()}` : ''}`)
   return response.data
 }
 
@@ -636,16 +641,23 @@ export async function deletePktQuestion(id: string) {
   return response.data
 }
 
-export async function startPktTest(count?: number, topic?: string) {
-  const params = new URLSearchParams()
-  if (count) params.append('count', count.toString())
-  if (topic) params.append('topic', topic)
-  const response = await apiClient.get(`/pkt/start?${params.toString()}`)
+export async function startPracticeTest(count?: number, topic?: string) {
+  const response = await apiClient.post('/pkt/practice', { ...(count ? { count } : {}), ...(topic ? { topic } : {}) })
+  return response.data
+}
+
+export async function openPktTest(testId: string) {
+  const response = await apiClient.get(`/pkt/tests/${testId}`)
   return response.data
 }
 
 export async function submitPktTest(data: { test_id: string; answers: { question_id: string; selected_option: string }[]; time_taken_seconds: number }) {
   const response = await apiClient.post('/pkt/submit', data)
+  return response.data
+}
+
+export async function getMyPkt() {
+  const response = await apiClient.get('/pkt/my')
   return response.data
 }
 
@@ -658,6 +670,82 @@ export async function getPktStats() {
   const response = await apiClient.get('/pkt/stats')
   return response.data
 }
+
+export async function getPktProcesses() {
+  const response = await apiClient.get('/pkt/processes')
+  return response.data
+}
+
+export async function createPktProcess(data: { name: string; description?: string | null }) {
+  const response = await apiClient.post('/pkt/processes', data)
+  return response.data
+}
+
+export async function updatePktProcess(id: string, data: { name?: string; description?: string | null; is_active?: boolean }) {
+  const response = await apiClient.put(`/pkt/processes/${id}`, data)
+  return response.data
+}
+
+export async function getPktProcessMembers() {
+  const response = await apiClient.get('/pkt/process-members')
+  return response.data
+}
+
+export async function setPktProcessMembers(processId: string | null, userIds: string[]) {
+  const response = await apiClient.put('/pkt/process-members', { process_id: processId, user_ids: userIds })
+  return response.data
+}
+
+export async function getPktSchedules() {
+  const response = await apiClient.get('/pkt/schedules')
+  return response.data
+}
+
+export async function savePktSchedule(processId: string, data: { day_of_month: number; question_count: number; pass_mark_pct: number; window_days: number; is_active: boolean }) {
+  const response = await apiClient.put(`/pkt/processes/${processId}/schedule`, data)
+  return response.data
+}
+
+export async function getPktRuns() {
+  const response = await apiClient.get('/pkt/runs')
+  return response.data
+}
+
+export async function getPktRunResults(scheduleId: string, runDate: string) {
+  const response = await apiClient.get(`/pkt/runs/${scheduleId}/${runDate}`)
+  return response.data
+}
+
+export async function getCourseAssessmentConfig(courseId: string) {
+  const response = await apiClient.get(`/lms/studio/courses/${courseId}/assessment`)
+  return response.data
+}
+
+export async function saveCourseAssessmentConfig(courseId: string, data: { question_count: number; pass_mark_pct: number; max_attempts: number; is_active: boolean }) {
+  const response = await apiClient.put(`/lms/studio/courses/${courseId}/assessment`, data)
+  return response.data
+}
+
+export async function getEnrollmentAssessment(enrollmentId: string) {
+  const response = await apiClient.get(`/lms/enrollments/${enrollmentId}/assessment`)
+  return response.data
+}
+
+export async function startEnrollmentAssessment(enrollmentId: string) {
+  const response = await apiClient.post(`/lms/enrollments/${enrollmentId}/assessment/start`)
+  return response.data
+}
+
+export async function resetEnrollmentAssessment(enrollmentId: string) {
+  const response = await apiClient.post(`/lms/enrollments/${enrollmentId}/assessment/reset`)
+  return response.data
+}
+
+export async function getLockedAssessments() {
+  const response = await apiClient.get('/lms/assessments/locked')
+  return response.data
+}
+
 export async function getCOPCReport() {
   const response = await apiClient.get('/scorecard/copc-report')
   return response.data

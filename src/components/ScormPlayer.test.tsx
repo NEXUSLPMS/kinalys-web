@@ -1,10 +1,11 @@
 import { render, screen, waitFor, act } from '@testing-library/react'
-import ScormPlayer from './ScormPlayer'
-import { launchScormSection, saveScormRuntime } from '../api/client'
+import ScormPlayer, { previewReport } from './ScormPlayer'
+import { launchScormSection, saveScormRuntime, previewScormSection } from '../api/client'
 
 jest.mock('../api/client', () => ({
   launchScormSection: jest.fn(),
   saveScormRuntime: jest.fn(),
+  previewScormSection: jest.fn(),
 }))
 
 const ORIGIN = 'https://content.kinalys.io'
@@ -57,4 +58,31 @@ test('shows a clear message when the module cannot be opened', async () => {
   (launchScormSection as jest.Mock).mockRejectedValueOnce(new Error('Course content is not available yet.'))
   render(<ScormPlayer enrollmentId="e1" sectionId="s1" title="Module" onSectionComplete={() => undefined} />)
   expect(await screen.findByText('Course content is not available yet.')).toBeTruthy()
+})
+
+test('preview: opens without an enrolment, never saves, reports what the package said', async () => {
+  (previewScormSection as jest.Mock).mockResolvedValue({
+    launch_id: 'P1', preview: true, url: `${ORIGIN}/p/ptok/__player.html`, content_origin: ORIGIN, state: { learner_id: 'u9' },
+  })
+  const onReport = jest.fn()
+  const { container } = render(<ScormPlayer sectionId="s1" title="Module" preview={{ courseId: 'c1', onReport }} />)
+  await waitFor(() => expect(container.querySelector('iframe')).not.toBeNull())
+  expect(previewScormSection).toHaveBeenCalledWith('c1', 's1')
+  expect(launchScormSection).not.toHaveBeenCalled()
+  const win = (container.querySelector('iframe') as HTMLIFrameElement).contentWindow as Window
+  const post = jest.spyOn(win, 'postMessage').mockImplementation(() => undefined)
+  send(win, { type: 'kinalys-scorm-ready' })
+  const init: any = post.mock.calls[0][0]
+  send(win, { type: 'kinalys-scorm-commit', nonce: init.nonce, data: { lesson_status: 'passed', score_raw: 8, score_max: 10, terminated: true } })
+  await waitFor(() => expect(onReport).toHaveBeenCalled())
+  expect(onReport.mock.calls[0][0]).toEqual({ status: 'passed', completion: 'completed', success: 'passed', score: '8 / 10', wouldComplete: true, finished: true })
+  expect(saveScormRuntime).not.toHaveBeenCalled()
+  expect(screen.getByText(/nothing is saved/)).toBeTruthy()
+})
+
+test('preview report follows the completion rule: failed never completes', () => {
+  expect(previewReport({ lesson_status: 'failed' }).wouldComplete).toBe(false)
+  expect(previewReport({ lesson_status: 'incomplete' }).wouldComplete).toBe(false)
+  expect(previewReport({ completion_status: 'completed', success_status: 'unknown' }).wouldComplete).toBe(true)
+  expect(previewReport({ completion_status: 'completed', success_status: 'failed' }).wouldComplete).toBe(false)
 })

@@ -1,13 +1,16 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
-  getStudioCourses, createStudioCourse, updateStudioCourse, publishStudioCourse, uploadScormPackage,
+  getStudioCourses, createStudioCourse, updateStudioCourse, publishStudioCourse, uploadScormPackage, getCourseSections,
   StudioCourse, StudioCourseInput,
 } from '../api/client'
+import ScormPlayer, { ScormPlayerHandle, PreviewReport } from '../components/ScormPlayer'
 
 // Course Studio (W1). For the learning team (L&D / T&D) only -- the API checks
 // membership on every call. A course starts as a DRAFT (learners never see it),
 // gets content (a SCORM package), has Mandatory set by its author, and is then
-// published. W2 will put an approval step in front of Publish.
+// published. W2 will put an approval step in front of Publish. Before that,
+// the learning team can PREVIEW every module exactly as learners will see it
+// (nothing is saved) and check that it reports completion.
 
 const CATEGORY_SUGGESTIONS = ['Operations', 'Performance', 'Customer Service', 'Quality', 'Analytics', 'Management', 'Strategy', 'HR', 'Soft Skills', 'Compliance']
 const MAX_PACKAGE_BYTES = 500 * 1024 * 1024
@@ -41,6 +44,93 @@ function errText(e: any, fallback: string) {
   return e?.response?.data?.message || fallback
 }
 
+function yesNo(v: string | null) { return v ? v : '\u2014' }
+
+function CoursePreview({ course, onClose }: { course: StudioCourse; onClose: () => void }) {
+  const [sections, setSections] = useState<any[]>([])
+  const [active, setActive] = useState(0)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [reports, setReports] = useState<Record<string, PreviewReport>>({})
+  const player = useRef<ScormPlayerHandle | null>(null)
+
+  useEffect(() => {
+    getCourseSections(course.id)
+      .then(d => setSections(d.sections || []))
+      .catch((e: any) => setError(e?.response?.data?.message || 'Could not open this course.'))
+      .finally(() => setLoading(false))
+  }, [course.id])
+
+  function leave(next: () => void) {
+    if (sections[active]?.section_type === 'scorm' && player.current) player.current.exit(next)
+    else next()
+  }
+
+  const sec = sections[active]
+  const rep = sec ? reports[sec.id] : undefined
+  return (
+    <div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
+        <div>
+          <div style={{ fontSize: '15px', fontWeight: 700, color: 'var(--k-text-primary)' }}>Preview: {course.title}</div>
+          <div style={{ fontSize: '12px', color: 'var(--k-text-muted)' }}>Plays exactly as learners will see it. Nothing is saved: no progress, completion or certificate.</div>
+        </div>
+        <button type="button" onClick={() => leave(onClose)} style={btn(false)}>Close preview</button>
+      </div>
+      {error && <div role="alert" style={{ fontSize: '13px', color: 'var(--k-danger-text)', marginBottom: '12px' }}>{error}</div>}
+      {loading ? (
+        <div style={{ fontSize: '13px', color: 'var(--k-text-muted)' }}>Opening&hellip;</div>
+      ) : sections.length === 0 ? (
+        <div style={{ fontSize: '13px', color: 'var(--k-text-muted)' }}>This course has no content yet.</div>
+      ) : (
+        <div style={{ display: 'grid', gridTemplateColumns: '220px 1fr', gap: '16px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+            {sections.map((x, i) => {
+              const r = reports[x.id]
+              return (
+                <button key={x.id} type="button" onClick={() => i !== active && leave(() => setActive(i))}
+                  style={{ textAlign: 'left', padding: '8px 10px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-default)', background: i === active ? 'var(--k-brand-faint)' : 'var(--k-bg-surface)', color: 'var(--k-text-primary)', fontSize: '12px', fontFamily: 'var(--k-font-sans)', cursor: 'pointer' }}>
+                  <div style={{ fontWeight: 600 }}>{i + 1}. {x.title}</div>
+                  <div style={{ fontSize: '11px', color: r ? (r.wouldComplete ? 'var(--k-success-text)' : 'var(--k-warning-text)') : 'var(--k-text-muted)' }}>
+                    {x.section_type !== 'scorm' ? 'Text section' : r ? (r.wouldComplete ? 'Reported completion' : 'Not complete yet') : 'Not played yet'}
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+          <div>
+            {sec.section_type === 'scorm' ? (
+              <>
+                <ScormPlayer
+                  key={sec.id}
+                  ref={player}
+                  sectionId={sec.id}
+                  title={sec.title}
+                  preview={{ courseId: course.id, onReport: (r) => setReports(prev => ({ ...prev, [sec.id]: r })) }}
+                />
+                <div style={{ marginTop: '10px', padding: '10px 12px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-default)', background: 'var(--k-bg-surface)', fontSize: '12px', color: 'var(--k-text-secondary)' }}>
+                  {rep ? (
+                    <>
+                      <strong style={{ color: rep.wouldComplete ? 'var(--k-success-text)' : 'var(--k-warning-text)' }}>
+                        {rep.wouldComplete ? 'This module would complete for a learner.' : 'Not complete yet for a learner.'}
+                      </strong>
+                      {' '}Reported: completion {yesNo(rep.completion)} &middot; result {yesNo(rep.success)} &middot; score {yesNo(rep.score)}{rep.finished ? ' \u00b7 module closed' : ''}
+                    </>
+                  ) : (
+                    <>Play the module to the end. Kinalys shows here what it reported, so you can check it completes before you publish.</>
+                  )}
+                </div>
+              </>
+            ) : (
+              <div className="k-card" style={{ padding: '20px', fontSize: '13px', color: 'var(--k-text-primary)', whiteSpace: 'pre-wrap', lineHeight: 1.7 }}>{sec.content}</div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function CourseStudio() {
   const [courses, setCourses] = useState<StudioCourse[]>([])
   const [loading, setLoading] = useState(true)
@@ -52,6 +142,7 @@ export default function CourseStudio() {
   const [uploading, setUploading] = useState<{ id: string; pct: number } | null>(null)
   const [confirmPublish, setConfirmPublish] = useState<string | null>(null)
   const [publishing, setPublishing] = useState<string | null>(null)
+  const [previewing, setPreviewing] = useState<StudioCourse | null>(null)
 
   async function load() {
     try {
@@ -163,6 +254,12 @@ export default function CourseStudio() {
           </div>
         )}
 
+        {previewing && (
+          <div style={{ background: 'var(--k-bg-surface)', border: '1px solid var(--k-border-default)', borderRadius: 'var(--k-radius-lg)', padding: '20px', marginBottom: '24px' }}>
+            <CoursePreview course={previewing} onClose={() => setPreviewing(null)} />
+          </div>
+        )}
+
         {editing && (
           <div style={{ background: 'var(--k-bg-surface)', border: '1px solid var(--k-border-default)', borderRadius: 'var(--k-radius-lg)', padding: '20px', marginBottom: '24px', maxWidth: '720px' }}>
             <div style={{ fontSize: '15px', fontWeight: 700, color: 'var(--k-text-primary)', marginBottom: '16px' }}>
@@ -247,6 +344,9 @@ export default function CourseStudio() {
                   </div>
                   <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                     <button type="button" onClick={() => startEdit(c)} disabled={!!editing} style={btn(false, !!editing)}>Edit details</button>
+                    {sections > 0 && (
+                      <button type="button" onClick={() => { setError(null); setNotice(null); setPreviewing(c) }} disabled={previewing?.id === c.id} style={btn(false, previewing?.id === c.id)}>Preview</button>
+                    )}
                     {isDraft && (
                       <label style={{ ...btn(false, !!uploading), display: 'inline-block' }}>
                         {busy ? `Uploading\u2026 ${uploading?.pct}%` : 'Add SCORM package (.zip)'}
@@ -266,7 +366,7 @@ export default function CourseStudio() {
                       </>
                     ) : (
                       <button type="button" onClick={() => setConfirmPublish(c.id)} disabled={sections === 0}
-                        title={sections === 0 ? 'Add content before publishing' : undefined} style={btn(true, sections === 0)}>
+                        title={sections === 0 ? 'Add content before publishing' : 'Preview it first to check every module completes'} style={btn(true, sections === 0)}>
                         Publish
                       </button>
                     ))}

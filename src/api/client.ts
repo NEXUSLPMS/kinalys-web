@@ -542,6 +542,12 @@ export async function publishStudioCourse(id: string) {
   return response.data as { course: StudioCourse }
 }
 
+// Learning team: play a SCORM module before publishing. Nothing is saved.
+export async function previewScormSection(courseId: string, sectionId: string) {
+  const response = await apiClient.post(`/lms/studio/courses/${courseId}/sections/${sectionId}/scorm/preview`)
+  return response.data
+}
+
 // Organisation > Learning team: mark a department as the L&D / T&D team.
 export async function setDepartmentLearningTeam(departmentId: string, isLearningTeam: boolean) {
   const response = await apiClient.put(`/departments/${departmentId}/learning-team`, { is_learning_team: isLearningTeam })

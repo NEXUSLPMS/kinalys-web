@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { getLmsCourses, enrollCourse, uploadScormPackage } from '../api/client'
+import { getLmsCourses, enrollCourse } from '../api/client'
 
 const DIFFICULTY_CONFIG: Record<string, { color: string; bg: string }> = {
   beginner:     { color: 'var(--k-success-text)', bg: 'var(--k-success-bg)' },
@@ -10,8 +10,7 @@ const DIFFICULTY_CONFIG: Record<string, { color: string; bg: string }> = {
 const CATEGORIES = ['All', 'Operations', 'Performance', 'Customer Service', 'Quality', 'Analytics', 'Management', 'Strategy', 'HR', 'Soft Skills']
 const DIFFICULTIES = ['All', 'beginner', 'intermediate', 'advanced']
 
-// canManage: HR admins may add SCORM packages to their organisation's courses (W1).
-export default function CourseCatalog({ canManage = false }: { canManage?: boolean }) {
+export default function CourseCatalog() {
   const [courses, setCourses] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [enrolling, setEnrolling] = useState<string | null>(null)
@@ -20,24 +19,6 @@ export default function CourseCatalog({ canManage = false }: { canManage?: boole
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('All')
   const [difficulty, setDifficulty] = useState('All')
-  const [uploading, setUploading] = useState<{ courseId: string; pct: number } | null>(null)
-
-  async function handleScormFile(courseId: string, title: string, file: File | undefined) {
-    if (!file) return
-    setError(null); setSuccess(null)
-    if (!/\.zip$/i.test(file.name)) { setError('Choose the SCORM package as a .zip file.'); return }
-    if (file.size > 500 * 1024 * 1024) { setError('The package is larger than 500 MB.'); return }
-    setUploading({ courseId, pct: 0 })
-    try {
-      const r = await uploadScormPackage(courseId, file, (pct) => setUploading({ courseId, pct }))
-      const n = r.package?.sco_count ?? 0
-      setSuccess(`Added ${n} interactive module${n === 1 ? '' : 's'} (SCORM ${r.package?.version}) to "${title}".`)
-    } catch (err: any) {
-      setError(err.message)
-    } finally {
-      setUploading(null)
-    }
-  }
 
   useEffect(() => { loadCourses() }, []) // eslint-disable-line
   useEffect(() => { loadCourses() }, [search, category, difficulty]) // eslint-disable-line
@@ -130,8 +111,8 @@ export default function CourseCatalog({ canManage = false }: { canManage?: boole
                     <div style={{ fontSize: '40px', marginBottom: '8px' }}>{course.thumbnail_emoji}</div>
                     <div style={{ display: 'flex', gap: '6px', justifyContent: 'center', flexWrap: 'wrap' }}>
                       <span style={{ fontSize: '12px', fontWeight: 700, color: diff.color, background: diff.bg, padding: '2px 8px', borderRadius: '8px' }}>{course.difficulty}</span>
-                      <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--k-brand-primary)', background: 'var(--k-brand-faint)', padding: '2px 8px', borderRadius: '8px' }}>{course.category}</span>
-                      <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--k-danger-text)', background: 'var(--k-danger-bg)', padding: '2px 8px', borderRadius: '8px' }}>Mandatory</span>
+                      {course.category && <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--k-brand-primary)', background: 'var(--k-brand-faint)', padding: '2px 8px', borderRadius: '8px' }}>{course.category}</span>}
+                      {course.is_mandatory && <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--k-danger-text)', background: 'var(--k-danger-bg)', padding: '2px 8px', borderRadius: '8px' }}>Mandatory</span>}
                     </div>
                   </div>
 
@@ -143,19 +124,6 @@ export default function CourseCatalog({ canManage = false }: { canManage?: boole
                       <span>{course.instructor}</span>
                       <span style={{ fontWeight: 700, color: 'var(--k-brand-primary)' }}>{course.duration_hours} hrs</span>
                     </div>
-
-                    {canManage && course.tenant_id && (
-                      <label style={{ display: 'block', marginBottom: '8px', padding: '7px', borderRadius: 'var(--k-radius-md)', border: '1px dashed var(--k-border-default)', textAlign: 'center', fontSize: '12px', fontWeight: 700, color: 'var(--k-brand-primary)', cursor: uploading ? 'default' : 'pointer' }}>
-                        {uploading && uploading.courseId === course.id ? `Uploading\u2026 ${uploading.pct}%` : 'Add SCORM package (.zip)'}
-                        <input
-                          type="file"
-                          accept=".zip,application/zip"
-                          disabled={!!uploading}
-                          style={{ display: 'none' }}
-                          onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; handleScormFile(course.id, course.title, f) }}
-                        />
-                      </label>
-                    )}
 
                     {isEnrolled ? (
                       <div style={{ padding: '8px', borderRadius: 'var(--k-radius-md)', background: 'var(--k-success-bg)', border: '1px solid var(--k-success-border)', textAlign: 'center', fontSize: '12px', fontWeight: 700, color: 'var(--k-success-text)' }}>

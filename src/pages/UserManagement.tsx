@@ -17,6 +17,9 @@ interface ManagedUser {
   manager_name: string | null
   manager_id: string | null
   hris_external_id: string | null
+  // Named individually on the learning team (L&D / T&D) -- Course Studio access.
+  // Members of a ticked learning-team department are on it regardless.
+  is_learning_team?: boolean
   hris_sync_source: string | null
   created_at: string
   // true when the user has an Auth0 login. View-as resolves the target by that
@@ -150,6 +153,7 @@ export default function UserManagement() {
       employment_status: user.employment_status,
       department_id: user.department_id || '',
       designation_id: user.designation_id || '',
+      is_learning_team: !!user.is_learning_team,
     })
   }
 
@@ -479,6 +483,13 @@ export default function UserManagement() {
                     </select>
                   </div>
                 </div>
+                <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', marginTop: '12px', fontSize: '13px', color: 'var(--k-text-primary)', cursor: 'pointer' }}>
+                  <input type="checkbox" checked={!!editForm.is_learning_team} onChange={e => setEditForm(prev => ({ ...prev, is_learning_team: e.target.checked }))} style={{ marginTop: '3px' }} />
+                  <span>
+                    Learning team (L&amp;D / T&amp;D)
+                    <span style={{ display: 'block', fontSize: '12px', color: 'var(--k-text-muted)' }}>Can create courses and upload SCORM packages in Course Studio. Everyone in a learning-team department already can (Organisation &rsaquo; Learning team).</span>
+                  </span>
+                </label>
               </div>
 
               <div style={{ display: 'flex', gap: '10px', marginTop: '24px' }}>

@@ -459,11 +459,6 @@ export async function enrollCourse(courseId: string) {
   return response.data
 }
 
-export async function updateCourseProgress(enrollmentId: string, progressPct: number) {
-  const response = await apiClient.put(`/lms/enrollments/${enrollmentId}/progress`, { progress_pct: progressPct })
-  return response.data
-}
-
 export async function getLmsCertifications() {
   const response = await apiClient.get('/lms/certifications')
   return response.data
@@ -504,6 +499,52 @@ export async function uploadScormPackage(courseId: string, file: File, onProgres
     timeout: 30 * 60 * 1000,
     onUploadProgress: (e) => { if (onProgress && e.total) onProgress(Math.round((e.loaded / e.total) * 100)) },
   })
+  return response.data
+}
+
+// Course Studio (W1): the learning team (L&D / T&D) authors courses as drafts,
+// adds content, sets Mandatory, then publishes. The API enforces membership.
+export interface StudioCourse {
+  id: string
+  title: string
+  description: string | null
+  category: string | null
+  difficulty: 'beginner' | 'intermediate' | 'advanced'
+  duration_hours: number
+  is_mandatory: boolean
+  status: 'draft' | 'published'
+  created_by_name?: string | null
+  section_count?: number
+  package_count?: number
+  enrollment_count?: number
+  updated_at?: string
+  published_at?: string | null
+}
+export type StudioCourseInput = Partial<Pick<StudioCourse, 'title' | 'description' | 'category' | 'difficulty' | 'duration_hours' | 'is_mandatory'>>
+
+export async function getStudioCourses() {
+  const response = await apiClient.get('/lms/studio/courses')
+  return response.data as { courses: StudioCourse[] }
+}
+
+export async function createStudioCourse(body: StudioCourseInput & { title: string; is_mandatory: boolean }) {
+  const response = await apiClient.post('/lms/studio/courses', body)
+  return response.data as { course: StudioCourse }
+}
+
+export async function updateStudioCourse(id: string, body: StudioCourseInput) {
+  const response = await apiClient.put(`/lms/studio/courses/${id}`, body)
+  return response.data as { course: StudioCourse }
+}
+
+export async function publishStudioCourse(id: string) {
+  const response = await apiClient.post(`/lms/studio/courses/${id}/publish`)
+  return response.data as { course: StudioCourse }
+}
+
+// Organisation > Learning team: mark a department as the L&D / T&D team.
+export async function setDepartmentLearningTeam(departmentId: string, isLearningTeam: boolean) {
+  const response = await apiClient.put(`/departments/${departmentId}/learning-team`, { is_learning_team: isLearningTeam })
   return response.data
 }
 

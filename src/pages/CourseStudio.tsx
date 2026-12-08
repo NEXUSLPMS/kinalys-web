@@ -150,7 +150,7 @@ export default function CourseStudio() {
       setCourses(r.courses || [])
     } catch (e: any) {
       setError(e?.response?.status === 403
-        ? 'Course Studio is for your learning team (L&D / T&D). Ask your HR admin to add you.'
+        ? 'Course Studio is for your Learning & Development / Training & Development team. Ask your HR admin for access.'
         : errText(e, 'Could not load your courses.'))
     } finally {
       setLoading(false)

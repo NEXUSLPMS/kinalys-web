@@ -153,7 +153,7 @@ export default function Organisation() {
             ['hris', 'HRIS Sync'],
             ['features', 'Features'],
             ['timezone', 'Timezone'],
-            ['learning', 'Learning team'],
+            ['learning', 'Course authoring'],
           ] as ['modules' | 'methodology' | 'hris' | 'features' | 'timezone' | 'learning', string][]).map(([tab, label]) => (
             <button
               key={tab}

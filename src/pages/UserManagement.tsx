@@ -498,13 +498,26 @@ export default function UserManagement() {
                     </select>
                   </div>
                 </div>
-                <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', marginTop: '12px', fontSize: '13px', color: 'var(--k-text-primary)', cursor: 'pointer' }}>
-                  <input type="checkbox" checked={!!editForm.is_learning_team} onChange={e => setEditForm(prev => ({ ...prev, is_learning_team: e.target.checked }))} style={{ marginTop: '3px' }} />
-                  <span>
-                    Learning team (L&amp;D / T&amp;D)
-                    <span style={{ display: 'block', fontSize: '12px', color: 'var(--k-text-muted)' }}>Can create courses and upload SCORM packages in Course Studio. Everyone in a learning-team department already can (Organisation &rsaquo; Learning team).</span>
-                  </span>
-                </label>
+                {(() => {
+                  // Course Studio access: normally through a learning department
+                  // (Learning & Development / Training & Development); this tick is the
+                  // exception for named people outside it, e.g. an HR admin or the super admin.
+                  const dept = departments.find((d: any) => d.id === editForm.department_id)
+                  const viaDept = !!dept?.is_learning_team
+                  return (
+                    <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', marginTop: '12px', fontSize: '13px', color: 'var(--k-text-primary)', cursor: 'pointer' }}>
+                      <input type="checkbox" checked={!!editForm.is_learning_team} onChange={e => setEditForm(prev => ({ ...prev, is_learning_team: e.target.checked }))} style={{ marginTop: '3px' }} />
+                      <span>
+                        Also allow course authoring (Course Studio)
+                        <span style={{ display: 'block', fontSize: '12px', color: 'var(--k-text-muted)' }}>
+                          {viaDept
+                            ? <>Not needed: {dept.name} is a learning department, so this person already creates courses and uploads SCORM packages.</>
+                            : <>For people outside your Learning &amp; Development / Training &amp; Development department, e.g. an HR admin or the super admin. Everyone in a learning department has access already.</>}
+                        </span>
+                      </span>
+                    </label>
+                  )
+                })()}
               </div>
 
               <div style={{ display: 'flex', gap: '10px', marginTop: '24px' }}>

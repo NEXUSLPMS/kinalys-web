@@ -44,8 +44,8 @@ export default function LearningTeamSettings() {
   return (
     <div style={{ maxWidth: '640px' }}>
       <div style={{ marginBottom: '16px', fontSize: '14px', color: 'var(--k-text-secondary)', lineHeight: 1.7 }}>
-        Your learning team (Learning &amp; Development, Training &amp; Development, or whatever you call it) creates courses and uploads SCORM packages in Course Studio.
-        Everyone in a ticked department is on the team. To add someone from another department, tick &ldquo;Learning team&rdquo; on their profile in User Management.
+        People in your learning department (Learning &amp; Development, Training &amp; Development, or whatever you call it) create courses and upload SCORM packages in Course Studio.
+        Departments with those names are ticked automatically when they are created; untick one, or tick another that does this work. To allow someone outside these departments (for example an HR admin or the super admin), tick &ldquo;Also allow course authoring&rdquo; on their profile in User Management.
       </div>
       {error && (
         <div role="alert" style={{ background: 'var(--k-danger-bg)', border: '1px solid var(--k-danger-border)', borderRadius: 'var(--k-radius-md)', padding: '10px 14px', marginBottom: '14px', fontSize: '13px', color: 'var(--k-danger-text)' }}>{error}</div>
@@ -60,8 +60,8 @@ export default function LearningTeamSettings() {
                 {d.name} <span style={{ color: 'var(--k-text-muted)' }}>&middot; {Number(d.user_count) || 0} people</span>
               </span>
               <span style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: 'var(--k-text-secondary)' }}>
-                Learning team
-                <input type="checkbox" checked={d.is_learning_team} disabled={!canEdit || busy === d.id} onChange={() => toggle(d)} aria-label={`${d.name} is the learning team`} />
+                Learning department
+                <input type="checkbox" checked={d.is_learning_team} disabled={!canEdit || busy === d.id} onChange={() => toggle(d)} aria-label={`${d.name} is a learning department`} />
               </span>
             </label>
           ))}
@@ -69,7 +69,7 @@ export default function LearningTeamSettings() {
       )}
       {ticked === 0 && depts.length > 0 && (
         <div style={{ marginTop: '12px', fontSize: '12px', color: 'var(--k-warning-text)' }}>
-          No department is ticked yet, so only individually named people can create courses.
+          No department is ticked yet, so only people allowed individually in User Management can create courses.
         </div>
       )}
     </div>

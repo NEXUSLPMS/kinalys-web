@@ -22,7 +22,17 @@ test('editing a super admin shows the real role and sends only what changed', as
   render(<UserManagement />)
   fireEvent.click(await screen.findByText(/Edit/))
   expect((screen.getByDisplayValue('super admin') as HTMLSelectElement).value).toBe('super_admin')
+  expect(screen.getByText(/e.g. an HR admin or the super admin/)).toBeTruthy()
   fireEvent.click(screen.getByRole('checkbox'))
   fireEvent.click(screen.getByText(/Save Changes/))
   await waitFor(() => expect(client.updateManagedUser).toHaveBeenCalledWith('u1', { is_learning_team: true }))
+})
+
+test('someone in a learning department is told the tick is not needed', async () => {
+  const c = client as any
+  c.getManagedUsers.mockResolvedValue({ users: [{ ...me, role: 'individual_contributor', department_id: 'd1', department_name: 'Training & Development' }], total: 1 })
+  c.getDepartments.mockResolvedValue({ departments: [{ id: 'd1', name: 'Training & Development', is_learning_team: true }] })
+  render(<UserManagement />)
+  fireEvent.click(await screen.findByText(/Edit/))
+  expect(await screen.findByText(/Not needed: Training & Development is a learning department/)).toBeTruthy()
 })

@@ -496,6 +496,10 @@ export async function uploadScormPackage(courseId: string, file: File, onProgres
   const form = new FormData()
   form.append('file', file)
   const response = await apiClient.post(`/lms/courses/${courseId}/scorm`, form, {
+    // The client defaults to JSON; with that header Axios turns FormData into a
+    // JSON body. multipart/form-data keeps the file as a stream and the browser
+    // adds the boundary.
+    headers: { 'Content-Type': 'multipart/form-data' },
     timeout: 30 * 60 * 1000,
     onUploadProgress: (e) => { if (onProgress && e.total) onProgress(Math.round((e.loaded / e.total) * 100)) },
   })

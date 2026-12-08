@@ -161,7 +161,20 @@ export default function UserManagement() {
     if (!selectedUser) return
     setSaving(true)
     try {
-      await updateManagedUser(selectedUser.id, editForm)
+      // Send only what changed: re-sending an unchanged role the form cannot
+      // assign (super_admin) is refused by the API, and unchanged fields would
+      // add noise to the audit log.
+      const original: Record<string, any> = {
+        full_name: selectedUser.full_name, role: selectedUser.role, employment_status: selectedUser.employment_status,
+        department_id: selectedUser.department_id || '', designation_id: selectedUser.designation_id || '',
+        is_learning_team: !!selectedUser.is_learning_team,
+      }
+      const changes: Record<string, any> = {}
+      for (const [k, v] of Object.entries(editForm)) if (v !== original[k]) changes[k] = v
+      // "Not assigned" is null to the API, not an empty string.
+      for (const k of ['department_id', 'designation_id']) if (changes[k] === '') changes[k] = null
+      if (Object.keys(changes).length === 0) { setSelectedUser(null); return }
+      await updateManagedUser(selectedUser.id, changes)
       setUsers(prev => prev.map(u => u.id === selectedUser.id ? { ...u, ...editForm,
         department_name: departments.find(d => d.id === editForm.department_id)?.name || u.department_name,
         designation_name: designations.find(d => d.id === editForm.designation_id)?.name || u.designation_name,
@@ -445,6 +458,8 @@ export default function UserManagement() {
                       onChange={e => setEditForm(prev => ({ ...prev, role: e.target.value }))}
                       style={{ width: '100%', fontSize: '13px', padding: '8px 12px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-input)', background: 'var(--k-bg-input)', color: 'var(--k-text-primary)', fontFamily: 'var(--k-font-sans)', cursor: 'pointer' }}
                     >
+                      {/* A role this form cannot assign (e.g. super_admin) is shown as-is, never silently replaced. */}
+                      {selectedUser && !ROLES.includes(selectedUser.role) && <option value={selectedUser.role} disabled>{selectedUser.role.replace(/_/g, ' ')}</option>}
                       {ROLES.map(r => <option key={r} value={r}>{r.replace(/_/g, ' ')}</option>)}
                     </select>
                   </div>

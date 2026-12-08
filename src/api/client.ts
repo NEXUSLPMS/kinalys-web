@@ -485,6 +485,28 @@ export async function getCourseSections(courseId: string) {
   return response.data
 }
 
+// SCORM (W1): launch a module (4-hour content link + saved state), save the
+// player's state, upload a package (HR admins; .zip up to 500 MB).
+export async function launchScormSection(enrollmentId: string, sectionId: string) {
+  const response = await apiClient.post(`/lms/enrollments/${enrollmentId}/sections/${sectionId}/scorm/launch`)
+  return response.data
+}
+
+export async function saveScormRuntime(enrollmentId: string, sectionId: string, body: Record<string, unknown>) {
+  const response = await apiClient.put(`/lms/enrollments/${enrollmentId}/sections/${sectionId}/scorm/runtime`, body)
+  return response.data as { ok: boolean; section_completed: boolean; course: { progress_pct: number; completed: boolean } | null }
+}
+
+export async function uploadScormPackage(courseId: string, file: File, onProgress?: (pct: number) => void) {
+  const form = new FormData()
+  form.append('file', file)
+  const response = await apiClient.post(`/lms/courses/${courseId}/scorm`, form, {
+    timeout: 30 * 60 * 1000,
+    onUploadProgress: (e) => { if (onProgress && e.total) onProgress(Math.round((e.loaded / e.total) * 100)) },
+  })
+  return response.data
+}
+
 export async function completeCourseSection(enrollmentId: string, sectionId: string) {
   const response = await apiClient.post(`/lms/enrollments/${enrollmentId}/sections/${sectionId}/complete`)
   return response.data

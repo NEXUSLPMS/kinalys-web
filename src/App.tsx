@@ -485,7 +485,7 @@ function Dashboard() {
         ) : activeNav === 'learning' ? (
           <MyLearning />
         ) : activeNav === 'catalog' ? (
-          <CourseCatalog />
+          <CourseCatalog canManage={profile?.role === 'hr_admin' || profile?.role === 'super_admin'} />
         ) : activeNav === 'certs' ? (
           <Certifications />
         ) : activeNav === 'exec' ? (

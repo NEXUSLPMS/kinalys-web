@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { getCourseSections, completeCourseSection } from '../api/client'
+import ScormPlayer, { ScormPlayerHandle } from '../components/ScormPlayer'
 
 interface Section {
   id: string
@@ -7,6 +8,7 @@ interface Section {
   content: string
   section_order: number
   duration_minutes: number
+  section_type?: string
 }
 
 export default function CourseViewer({ courseId, courseTitle, enrollmentId, onBack, onComplete }: {
@@ -23,8 +25,15 @@ export default function CourseViewer({ courseId, courseTitle, enrollmentId, onBa
   const [completing, setCompleting] = useState(false)
   const [courseCompleted, setCourseCompleted] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const player = useRef<ScormPlayerHandle | null>(null)
 
   useEffect(() => { loadSections() }, []) // eslint-disable-line
+
+  // Leaving a SCORM module (another section, Back): let it save and finish first.
+  function leave(next: () => void) {
+    if (sections[activeSection]?.section_type === 'scorm' && player.current) player.current.exit(next)
+    else next()
+  }
 
   async function loadSections() {
     setLoading(true)
@@ -73,7 +82,7 @@ export default function CourseViewer({ courseId, courseTitle, enrollmentId, onBa
       <div style={{ padding: '16px 24px', borderBottom: '1px solid var(--k-border-default)', background: 'var(--k-bg-surface)', flexShrink: 0 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <button onClick={onBack} style={{ fontSize: '12px', padding: '5px 12px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-default)', background: 'var(--k-bg-page)', color: 'var(--k-text-muted)', cursor: 'pointer', fontFamily: 'var(--k-font-sans)' }}>
+            <button onClick={() => leave(onBack)} style={{ fontSize: '12px', padding: '5px 12px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-default)', background: 'var(--k-bg-page)', color: 'var(--k-text-muted)', cursor: 'pointer', fontFamily: 'var(--k-font-sans)' }}>
               Back
             </button>
             <div>
@@ -115,7 +124,7 @@ export default function CourseViewer({ courseId, courseTitle, enrollmentId, onBa
             return (
               <div
                 key={section.id}
-                onClick={() => setActiveSection(idx)}
+                onClick={() => { if (idx !== activeSection) leave(() => setActiveSection(idx)) }}
                 style={{
                   padding: '14px 16px',
                   cursor: 'pointer',
@@ -138,7 +147,7 @@ export default function CourseViewer({ courseId, courseTitle, enrollmentId, onBa
                     <div style={{ fontSize: '12px', fontWeight: isActive ? 700 : 500, color: isActive ? 'var(--k-brand-primary)' : 'var(--k-text-primary)', lineHeight: 1.3 }}>
                       {section.title}
                     </div>
-                    <div style={{ fontSize: '10px', color: 'var(--k-text-muted)', marginTop: '2px' }}>{section.duration_minutes} min</div>
+                    <div style={{ fontSize: '10px', color: 'var(--k-text-muted)', marginTop: '2px' }}>{section.section_type === 'scorm' ? 'Interactive' : `${section.duration_minutes} min`}</div>
                   </div>
                 </div>
               </div>
@@ -153,7 +162,7 @@ export default function CourseViewer({ courseId, courseTitle, enrollmentId, onBa
               {/* Section header */}
               <div style={{ marginBottom: '24px' }}>
                 <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--k-text-muted)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '8px' }}>
-                  Section {activeSection + 1} of {sections.length}  ·  {currentSection.duration_minutes} min read
+                  Section {activeSection + 1} of {sections.length} &middot; {currentSection.section_type === 'scorm' ? 'Interactive module' : `${currentSection.duration_minutes} min read`}
                 </div>
                 <div style={{ fontSize: '24px', fontWeight: 800, color: 'var(--k-text-primary)', marginBottom: '4px' }}>
                   {currentSection.title}
@@ -165,20 +174,36 @@ export default function CourseViewer({ courseId, courseTitle, enrollmentId, onBa
                 )}
               </div>
 
-              {/* Content */}
-              <div style={{ fontSize: '14px', color: 'var(--k-text-secondary)', lineHeight: 1.85, whiteSpace: 'pre-wrap', marginBottom: '40px', maxWidth: '720px' }}>
-                {currentSection.content}
-              </div>
+              {/* Content: a SCORM module plays in the isolated player; text sections render as text */}
+              {currentSection.section_type === 'scorm' ? (
+                <div style={{ marginBottom: '24px' }}>
+                  <ScormPlayer
+                    key={currentSection.id}
+                    ref={player}
+                    enrollmentId={enrollmentId}
+                    sectionId={currentSection.id}
+                    title={currentSection.title}
+                    onSectionComplete={(course) => {
+                      setCompletedSections(prev => prev.includes(currentSection.id) ? prev : [...prev, currentSection.id])
+                      if (course?.completed) setCourseCompleted(true)
+                    }}
+                  />
+                </div>
+              ) : (
+                <div style={{ fontSize: '14px', color: 'var(--k-text-secondary)', lineHeight: 1.85, whiteSpace: 'pre-wrap', marginBottom: '40px', maxWidth: '720px' }}>
+                  {currentSection.content}
+                </div>
+              )}
 
               {/* Navigation and completion */}
               <div style={{ display: 'flex', gap: '12px', alignItems: 'center', paddingTop: '24px', borderTop: '1px solid var(--k-border-default)', maxWidth: '720px' }}>
                 {activeSection > 0 && (
-                  <button onClick={() => setActiveSection(activeSection - 1)} style={{ fontSize: '13px', padding: '10px 20px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-default)', background: 'var(--k-bg-surface)', color: 'var(--k-text-secondary)', cursor: 'pointer', fontFamily: 'var(--k-font-sans)' }}>
+                  <button onClick={() => leave(() => setActiveSection(activeSection - 1))} style={{ fontSize: '13px', padding: '10px 20px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-default)', background: 'var(--k-bg-surface)', color: 'var(--k-text-secondary)', cursor: 'pointer', fontFamily: 'var(--k-font-sans)' }}>
                     Previous
                   </button>
                 )}
 
-                {!currentCompleted && (
+                {!currentCompleted && currentSection.section_type !== 'scorm' && (
                   <button
                     onClick={() => markSectionComplete(currentSection)}
                     disabled={completing}
@@ -190,7 +215,7 @@ export default function CourseViewer({ courseId, courseTitle, enrollmentId, onBa
                 )}
 
                 {currentCompleted && activeSection < sections.length - 1 && (
-                  <button onClick={() => setActiveSection(activeSection + 1)} className="k-btn k-btn-primary" style={{ fontSize: '13px', padding: '10px 24px' }}>
+                  <button onClick={() => leave(() => setActiveSection(activeSection + 1))} className="k-btn k-btn-primary" style={{ fontSize: '13px', padding: '10px 24px' }}>
                     Next Section →
                   </button>
                 )}

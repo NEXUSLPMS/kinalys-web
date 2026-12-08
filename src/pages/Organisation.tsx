@@ -1,4 +1,5 @@
 import TimezoneSettings from '../components/TimezoneSettings'
+import LearningTeamSettings from '../components/LearningTeamSettings'
 import { fmtDateTime, fmtDay } from '../utils/dates'
 import { useState, useEffect } from 'react'
 import { getTenantSettings, updateTenantSettings, triggerHrisSync, getHrisSyncHistory } from '../api/client'
@@ -66,7 +67,7 @@ export default function Organisation() {
   const [saved, setSaved] = useState(false)
   const [savedMessage, setSavedMessage] = useState('Saved')
   const [error, setError] = useState<string | null>(null)
-  const [activeTab, setActiveTab] = useState<'modules' | 'methodology' | 'hris' | 'features' | 'timezone'>('modules')
+  const [activeTab, setActiveTab] = useState<'modules' | 'methodology' | 'hris' | 'features' | 'timezone' | 'learning'>('modules')
   const [syncing, setSyncing] = useState(false)
   const [syncResult, setSyncResult] = useState<any>(null)
   const [syncHistory, setSyncHistory] = useState<any[]>([])
@@ -152,7 +153,8 @@ export default function Organisation() {
             ['hris', 'HRIS Sync'],
             ['features', 'Features'],
             ['timezone', 'Timezone'],
-          ] as ['modules' | 'methodology' | 'hris' | 'features' | 'timezone', string][]).map(([tab, label]) => (
+            ['learning', 'Learning team'],
+          ] as ['modules' | 'methodology' | 'hris' | 'features' | 'timezone' | 'learning', string][]).map(([tab, label]) => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
@@ -205,6 +207,7 @@ export default function Organisation() {
         )}
 
         {activeTab === 'timezone' && <TimezoneSettings />}
+        {activeTab === 'learning' && <LearningTeamSettings />}
 
         {activeTab === 'methodology' && (
           <div>

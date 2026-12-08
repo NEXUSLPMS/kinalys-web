@@ -1,6 +1,6 @@
 import { fmtDate } from '../utils/dates'
 import { useState, useEffect } from 'react'
-import { getMyLearning, getLmsStats, updateCourseProgress } from '../api/client'
+import { getMyLearning, getLmsStats } from '../api/client'
 import CourseViewer from './CourseViewer'
 
 const DIFFICULTY_CONFIG: Record<string, { color: string; bg: string }> = {
@@ -19,7 +19,6 @@ export default function MyLearning() {
   const [enrollments, setEnrollments] = useState<any[]>([])
   const [stats, setStats] = useState<any>(null)
   const [loading, setLoading] = useState(true)
-  const [updating, setUpdating] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [filter, setFilter] = useState<'all' | 'in_progress' | 'completed' | 'enrolled'>('all')
   const [viewingCourse, setViewingCourse] = useState<any>(null)
@@ -36,21 +35,6 @@ export default function MyLearning() {
       setError(err.message)
     } finally {
       setLoading(false)
-    }
-  }
-
-  async function markProgress(enrollmentId: string, progress: number) {
-    setUpdating(enrollmentId)
-    try {
-      const data = await updateCourseProgress(enrollmentId, progress)
-      setEnrollments(prev => prev.map(e => e.id === enrollmentId ? { ...e, progress_pct: progress, status: progress === 100 ? 'completed' : progress > 0 ? 'in_progress' : 'enrolled', completed_at: progress === 100 ? new Date().toISOString() : null } : e))
-      if (progress === 100) {
-        await loadData()
-      }
-    } catch (err: any) {
-      setError(err.message)
-    } finally {
-      setUpdating(null)
     }
   }
 
@@ -193,16 +177,6 @@ export default function MyLearning() {
                             >
                               {enrollment.progress_pct > 0 ? 'Continue' : 'Start Learning'}
                             </button>
-                            {[25, 50, 75, 100].map(pct => (
-                              <button
-                                key={pct}
-                                onClick={() => markProgress(enrollment.id, pct)}
-                                disabled={updating === enrollment.id || progress >= pct}
-                                style={{ fontSize: '11px', padding: '4px 10px', borderRadius: 'var(--k-radius-md)', border: `1px solid ${progress >= pct ? 'var(--k-success-border)' : 'var(--k-border-default)'}`, background: progress >= pct ? 'var(--k-success-bg)' : 'var(--k-bg-page)', color: progress >= pct ? 'var(--k-success-text)' : 'var(--k-text-muted)', cursor: progress >= pct ? 'default' : 'pointer', fontFamily: 'var(--k-font-sans)', fontWeight: 600 }}
-                              >
-                                {pct === 100 ? '✓ Complete' : `${pct}%`}
-                              </button>
-                            ))}
                           </div>
                         </div>
                       ) : (

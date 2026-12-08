@@ -459,11 +459,6 @@ export async function enrollCourse(courseId: string) {
   return response.data
 }
 
-export async function updateCourseProgress(enrollmentId: string, progressPct: number) {
-  const response = await apiClient.put(`/lms/enrollments/${enrollmentId}/progress`, { progress_pct: progressPct })
-  return response.data
-}
-
 export async function getLmsCertifications() {
   const response = await apiClient.get('/lms/certifications')
   return response.data
@@ -482,6 +477,80 @@ export async function getDashboardStats() {
 
 export async function getCourseSections(courseId: string) {
   const response = await apiClient.get(`/lms/courses/${courseId}/sections`)
+  return response.data
+}
+
+// SCORM (W1): launch a module (4-hour content link + saved state), save the
+// player's state, upload a package (HR admins; .zip up to 500 MB).
+export async function launchScormSection(enrollmentId: string, sectionId: string) {
+  const response = await apiClient.post(`/lms/enrollments/${enrollmentId}/sections/${sectionId}/scorm/launch`)
+  return response.data
+}
+
+export async function saveScormRuntime(enrollmentId: string, sectionId: string, body: Record<string, unknown>) {
+  const response = await apiClient.put(`/lms/enrollments/${enrollmentId}/sections/${sectionId}/scorm/runtime`, body)
+  return response.data as { ok: boolean; section_completed: boolean; course: { progress_pct: number; completed: boolean } | null }
+}
+
+export async function uploadScormPackage(courseId: string, file: File, onProgress?: (pct: number) => void) {
+  const form = new FormData()
+  form.append('file', file)
+  const response = await apiClient.post(`/lms/courses/${courseId}/scorm`, form, {
+    timeout: 30 * 60 * 1000,
+    onUploadProgress: (e) => { if (onProgress && e.total) onProgress(Math.round((e.loaded / e.total) * 100)) },
+  })
+  return response.data
+}
+
+// Course Studio (W1): the learning team (L&D / T&D) authors courses as drafts,
+// adds content, sets Mandatory, then publishes. The API enforces membership.
+export interface StudioCourse {
+  id: string
+  title: string
+  description: string | null
+  category: string | null
+  difficulty: 'beginner' | 'intermediate' | 'advanced'
+  duration_hours: number
+  is_mandatory: boolean
+  status: 'draft' | 'published'
+  created_by_name?: string | null
+  section_count?: number
+  package_count?: number
+  enrollment_count?: number
+  updated_at?: string
+  published_at?: string | null
+}
+export type StudioCourseInput = Partial<Pick<StudioCourse, 'title' | 'description' | 'category' | 'difficulty' | 'duration_hours' | 'is_mandatory'>>
+
+export async function getStudioCourses() {
+  const response = await apiClient.get('/lms/studio/courses')
+  return response.data as { courses: StudioCourse[] }
+}
+
+export async function createStudioCourse(body: StudioCourseInput & { title: string; is_mandatory: boolean }) {
+  const response = await apiClient.post('/lms/studio/courses', body)
+  return response.data as { course: StudioCourse }
+}
+
+export async function updateStudioCourse(id: string, body: StudioCourseInput) {
+  const response = await apiClient.put(`/lms/studio/courses/${id}`, body)
+  return response.data as { course: StudioCourse }
+}
+
+export async function publishStudioCourse(id: string) {
+  const response = await apiClient.post(`/lms/studio/courses/${id}/publish`)
+  return response.data as { course: StudioCourse }
+}
+
+// Learning team: play a SCORM module before publishing. Nothing is saved.
+export async function previewScormSection(courseId: string, sectionId: string) {
+  const response = await apiClient.post(`/lms/studio/courses/${courseId}/sections/${sectionId}/scorm/preview`)
+  return response.data
+}
+
+// Organisation > Learning team: mark a department as the L&D / T&D team.
+export async function setDepartmentLearningTeam(departmentId: string, isLearningTeam: boolean) {
+  const response = await apiClient.put(`/departments/${departmentId}/learning-team`, { is_learning_team: isLearningTeam })
   return response.data
 }
 

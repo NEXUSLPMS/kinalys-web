@@ -24,6 +24,7 @@ import COPCScorecard from './pages/COPCScorecard'
 import SixSigma from './pages/SixSigma'
 import MyLearning from './pages/MyLearning'
 import CourseCatalog from './pages/CourseCatalog'
+import CourseStudio from './pages/CourseStudio'
 import Certifications from './pages/Certifications'
 import ExecDashboard from './pages/ExecDashboard'
 import CompetencyFramework from './pages/CompetencyFramework'
@@ -53,6 +54,8 @@ interface UserProfile {
   department: string | null
   designation: string | null
   learningHoursTarget: number | null
+  // Learning team (L&D / T&D): sees Course Studio. Display only; the API re-checks.
+  isLearningTeam?: boolean
   tenant: { id: string; name: string; plan: string; timeZone?: string }
   // W54: personal display zone (null = follow the org) and the zone dates use.
   timeZone?: string | null
@@ -90,7 +93,7 @@ const NAV_TITLES: Record<string, string> = {
   home: 'Dashboard', settings: 'Account Settings', org: 'Organisation', import: 'Import Users',
   bsc: 'Balanced Scorecard', scorecard: 'My Scorecard', oneonone: '1-on-1 Reviews', ai: 'AI Coaching',
   okr: 'OKR Framework', talent: 'Talent Grid', users: 'User Management', learning: 'My Learning',
-  catalog: 'Course Catalog', certs: 'Certifications', exec: 'Exec Dashboard', kpi: 'KPI Templates',
+  catalog: 'Course Catalog', studio: 'Course Studio', certs: 'Certifications', exec: 'Exec Dashboard', kpi: 'KPI Templates',
   kb: 'Knowledge Base', support: 'Support Tickets', copc: 'COPC Scorecard', sixsigma: 'Six Sigma Scorecard',
   competency: 'Competency', pkt: 'PKT Engine', copcreport: 'COPC Report', sixsigmareport: 'Six Sigma Report',
   cycles: 'Review Cycles',
@@ -356,6 +359,7 @@ function Dashboard() {
             {canSee('learning') && <button type="button" className={`k-nav-item ${activeNav === 'learning' ? 'active' : ''}`} onClick={() => setActiveNav('learning')}>My Learning</button>}
             {canSee('catalog') && <button type="button" className={`k-nav-item ${activeNav === 'catalog' ? 'active' : ''}`} onClick={() => setActiveNav('catalog')}>Course Catalog</button>}
             {canSee('certs') && <button type="button" className={`k-nav-item ${activeNav === 'certs' ? 'active' : ''}`} onClick={() => setActiveNav('certs')}>Certifications</button>}
+            {profile?.isLearningTeam && <button type="button" className={`k-nav-item ${activeNav === 'studio' ? 'active' : ''}`} onClick={() => setActiveNav('studio')}>Course Studio</button>}
                       </>}
         </div>
 
@@ -486,6 +490,8 @@ function Dashboard() {
           <MyLearning />
         ) : activeNav === 'catalog' ? (
           <CourseCatalog />
+        ) : activeNav === 'studio' && profile?.isLearningTeam ? (
+          <CourseStudio />
         ) : activeNav === 'certs' ? (
           <Certifications />
         ) : activeNav === 'exec' ? (

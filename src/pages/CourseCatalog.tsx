@@ -111,8 +111,8 @@ export default function CourseCatalog() {
                     <div style={{ fontSize: '40px', marginBottom: '8px' }}>{course.thumbnail_emoji}</div>
                     <div style={{ display: 'flex', gap: '6px', justifyContent: 'center', flexWrap: 'wrap' }}>
                       <span style={{ fontSize: '12px', fontWeight: 700, color: diff.color, background: diff.bg, padding: '2px 8px', borderRadius: '8px' }}>{course.difficulty}</span>
-                      <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--k-brand-primary)', background: 'var(--k-brand-faint)', padding: '2px 8px', borderRadius: '8px' }}>{course.category}</span>
-                      <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--k-danger-text)', background: 'var(--k-danger-bg)', padding: '2px 8px', borderRadius: '8px' }}>Mandatory</span>
+                      {course.category && <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--k-brand-primary)', background: 'var(--k-brand-faint)', padding: '2px 8px', borderRadius: '8px' }}>{course.category}</span>}
+                      {course.is_mandatory && <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--k-danger-text)', background: 'var(--k-danger-bg)', padding: '2px 8px', borderRadius: '8px' }}>Mandatory</span>}
                     </div>
                   </div>
 

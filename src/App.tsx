@@ -3,10 +3,12 @@ import { fmtDateTime, fmtDay, setTenantTimeZone } from './utils/dates'
 import { useAuth0 } from '@auth0/auth0-react'
 import { useEffect, useState } from 'react'
 import { ViewAsProvider, useViewAs } from './contexts/ViewAs'
-import { setAuthToken, getMyProfile, getDepartments, getDashboardStats, getMyNotifications, markNotificationRead, markAllNotificationsRead, getMyTalentPosition, getMyPip, acknowledgePip, getPrivacyStatus, TENANT_SUSPENDED_EVENT, ACCESS_REVOKED_EVENT, SESSION_REVOKED_EVENT } from './api/client'
+import { setAuthToken, getMyProfile, getDepartments, getDashboardStats, getMyNotifications, markNotificationRead, markAllNotificationsRead, getMyTalentPosition, getMyPip, acknowledgePip, getPrivacyStatus, getBands, getOrgSetup, TENANT_SUSPENDED_EVENT, ACCESS_REVOKED_EVENT, SESSION_REVOKED_EVENT } from './api/client'
 import { PrivacyAcknowledgementModal } from './components/PrivacyAcknowledgementModal'
 import TenantSuspended from './components/TenantSuspended'
 import Organisation from './pages/Organisation'
+import OrgSetup from './pages/OrgSetup'
+import BandProposals from './components/BandProposals'
 import AccountSettings from './pages/AccountSettings'
 import ImportUsers from './pages/ImportUsers'
 import BalancedScorecard from './pages/BalancedScorecard'
@@ -42,11 +44,12 @@ import PipCheckins from './pages/PipCheckins'
 import AuditLog from './pages/AuditLog'
 import ErrorBoundary from './components/ErrorBoundary'
 import { ToastProvider, useToast } from './contexts/ToastContext'
-import { bandForScore, colorForScore } from './utils/bands'
+import { bandForScore, colorForScore, setBands } from './utils/bands'
 
 
 
 interface UserProfile {
+  departmentId?: string | null
   id: string
   email: string
   fullName: string
@@ -113,6 +116,8 @@ function Dashboard() {
   const [accessRevoked, setAccessRevoked] = useState(false)
   const [apiError, setApiError] = useState<string | null>(null)
   const [activeNav, setActiveNav] = useState('home')
+  // W6: the super admin sees the setup wizard (and a home prompt) until setup is finished.
+  const [setupPending, setSetupPending] = useState(false)
   const [dashStats, setDashStats] = useState<any>(null)
   const [talentPosition, setTalentPosition] = useState<any>(null)
   const [alerts, setAlerts] = useState<any[]>([])
@@ -146,7 +151,7 @@ function Dashboard() {
 
         // Phase 2: only now dispatch the parallel data calls — every one carries the
         // bearer header set in Phase 1.
-        const [profileData, deptData, statsData, talentData, alertsData, pipData, privacyData] = await Promise.allSettled([getMyProfile(), getDepartments(), getDashboardStats(), getMyTalentPosition(), getMyNotifications(), getMyPip(), getPrivacyStatus()])
+        const [profileData, deptData, statsData, talentData, alertsData, pipData, privacyData, bandsData] = await Promise.allSettled([getMyProfile(), getDepartments(), getDashboardStats(), getMyTalentPosition(), getMyNotifications(), getMyPip(), getPrivacyStatus(), getBands()])
 
         // View-as: if the target's profile can't be loaded, NEVER keep showing
         // the viewer's own (cached) screens under a "viewing as" banner —
@@ -163,6 +168,9 @@ function Dashboard() {
           setTenantTimeZone(profileData.value.user?.effectiveTimeZone ?? profileData.value.user?.tenant?.timeZone)
           setProfile(profileData.value.user)
         }
+        // Performance bands: the organisation's, for the current cycle (W6). Set before
+        // screens render so every score colour matches what the server scored with.
+        if (bandsData.status === 'fulfilled') setBands(bandsData.value)
         if (deptData.status === 'fulfilled') setDepartments(deptData.value.departments || [])
         if (statsData.status === 'fulfilled') setDashStats(statsData.value)
         if (talentData.status === 'fulfilled') setTalentPosition(talentData.value)
@@ -200,6 +208,11 @@ function Dashboard() {
   useEffect(() => {
     if (viewAsNonce > 0) setActiveNav('home')
   }, [viewAsNonce])
+
+  useEffect(() => {
+    if (profile?.role !== 'super_admin') { setSetupPending(false); return }
+    getOrgSetup().then((o: any) => setSetupPending(!o?.settings?.setup_completed_at)).catch(() => {})
+  }, [profile?.role, viewAsNonce])
 
   // C2b a11y: keep the browser tab title in sync with the active page so screen
   // readers and tab-switchers announce where the user is (SPA has no router).
@@ -260,6 +273,7 @@ function Dashboard() {
       okr:           ['super_admin','hr_admin','executive','leadership','manager'],
       bsc:           ['super_admin','hr_admin','executive','leadership'],
       org:           ['super_admin','hr_admin'],
+      orgsetup:      ['super_admin','hr_admin'],
       import:        ['super_admin','hr_admin'],
       users:         ['super_admin','hr_admin'],
       kpi:           ['super_admin','hr_admin'],
@@ -407,6 +421,7 @@ function Dashboard() {
             </button>
             {!collapsedSections['management'] && <>
               {canSee('org') && <button type="button" className={`k-nav-item ${activeNav === 'org' ? 'active' : ''}`} onClick={() => setActiveNav('org')}>Organisation</button>}
+              {canSee('orgsetup') && <button type="button" className={`k-nav-item ${activeNav === 'orgsetup' ? 'active' : ''}`} onClick={() => setActiveNav('orgsetup')}>Organisation Setup</button>}
               {canSee('import') && <button type="button" className={`k-nav-item ${activeNav === 'import' ? 'active' : ''}`} onClick={() => setActiveNav('import')}>Import Users</button>}
               {canSee('talent') && <button type="button" className={`k-nav-item ${activeNav === 'talent' ? 'active' : ''}`} onClick={() => setActiveNav('talent')}>Talent Grid</button>}
               {canSee('users') && <button type="button" className={`k-nav-item ${activeNav === 'users' ? 'active' : ''}`} onClick={() => setActiveNav('users')}>User Management</button>}
@@ -470,6 +485,8 @@ function Dashboard() {
           <AccountSettings onBack={() => setActiveNav('home')} />
         ) : activeNav === 'org' ? (
           <Organisation />
+        ) : activeNav === 'orgsetup' && canSee('orgsetup') ? (
+          <OrgSetup mode={role === 'super_admin' && setupPending ? 'wizard' : 'settings'} onNavigate={setActiveNav} onFinished={() => { setSetupPending(false); setActiveNav('home') }} />
         ) : activeNav === 'import' ? (
           <ImportUsers />
         ) : activeNav === 'bsc' ? (
@@ -598,6 +615,17 @@ function Dashboard() {
               <div className="k-page-title" style={{ whiteSpace: 'normal', wordBreak: 'break-word' }}>Welcome back, {profile?.fullName || user?.name || 'there'} 👋</div>
               <div className="k-page-sub">{profile?.role === 'super_admin' ? 'Org Admin' : profile?.role === 'hr_admin' ? 'HR Admin' : profile?.role === 'executive' ? 'Executive' : profile?.role === 'leadership' ? 'Leadership' : profile?.role === 'manager' ? 'Manager' : profile?.role === 'team_lead' ? 'Team Lead' : 'Employee'} · {profile?.tenant?.name || 'Your workspace'} · {profile?.designation || 'Kinalys Platform'}</div>
             </div>
+
+{setupPending && profile?.role === 'super_admin' && (
+              <div className="k-card" style={{ marginBottom: '24px', borderTop: '4px solid var(--k-brand-primary)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+                <div>
+                  <div className="k-card-title">Finish setting up your organisation</div>
+                  <div style={{ fontSize: '13px', color: 'var(--k-text-muted)', marginTop: '4px' }}>Departments and their heads, performance bands, review cycle rules and course approval. You can skip steps and come back.</div>
+                </div>
+                <button type="button" className="k-btn k-btn-primary" onClick={() => setActiveNav('orgsetup')}>Continue setup</button>
+              </div>
+            )}
+            {profile?.id && <BandProposals myUserId={profile.id} />}
 
 {myPip && (
                   <div className="k-card" style={{ marginBottom: '24px', borderTop: '4px solid var(--k-warning-text)' }}>
@@ -731,11 +759,11 @@ function Dashboard() {
                         <div style={{ marginBottom: '16px' }}>
                           <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--k-text-muted)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '6px' }}>Performance Score</div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                            <div style={{ fontSize: '32px', fontWeight: 800, color: colorForScore(talentPosition.position.performance_score) }}>
+                            <div style={{ fontSize: '32px', fontWeight: 800, color: colorForScore(talentPosition.position.performance_score, profile?.departmentId) }}>
                               {talentPosition.position.performance_score}%
                             </div>
                             <div style={{ flex: 1, height: '8px', background: 'var(--k-border-default)', borderRadius: '4px', overflow: 'hidden' }}>
-                              <div style={{ height: '100%', width: `${talentPosition.position.performance_score}%`, background: colorForScore(talentPosition.position.performance_score), borderRadius: '4px' }} />
+                              <div style={{ height: '100%', width: `${talentPosition.position.performance_score}%`, background: colorForScore(talentPosition.position.performance_score, profile?.departmentId), borderRadius: '4px' }} />
                             </div>
                           </div>
                         </div>
@@ -767,20 +795,20 @@ function Dashboard() {
                     <div className="k-stat-card accent" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                       <div>
                         <div className="k-stat-label">Overall Score</div>
-                        <div className="k-stat-value" style={{ color: dashStats?.overall_score ? colorForScore(dashStats.overall_score) : 'var(--k-text-muted)' }}>
+                        <div className="k-stat-value" style={{ color: dashStats?.overall_score ? colorForScore(dashStats.overall_score, profile?.departmentId) : 'var(--k-text-muted)' }}>
                           {dashStats?.overall_score != null ? `${dashStats.overall_score}%` : '—'}
                         </div>
                         <div className="k-stat-trend">
                           {dashStats?.overall_score
-                            ? bandForScore(dashStats.overall_score) === 'green' ? '🟢 High Performance'
-                              : bandForScore(dashStats.overall_score) === 'amber' ? '🟡 On Track'
+                            ? bandForScore(dashStats.overall_score, profile?.departmentId) === 'green' ? '🟢 High Performance'
+                              : bandForScore(dashStats.overall_score, profile?.departmentId) === 'amber' ? '🟡 On Track'
                               : '🔴 Needs Attention'
                             : 'No score yet'}
                         </div>
                       </div>
                       <StatRing
                         value={dashStats?.overall_score ?? 0}
-                        color={dashStats?.overall_score ? colorForScore(dashStats.overall_score) : 'var(--k-text-muted)'}
+                        color={dashStats?.overall_score ? colorForScore(dashStats.overall_score, profile?.departmentId) : 'var(--k-text-muted)'}
                       />
                     </div>
                     <div className="k-stat-card green" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>

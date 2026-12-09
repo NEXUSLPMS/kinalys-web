@@ -1,0 +1,101 @@
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import OrgSetup from './OrgSetup'
+import BandProposals from '../components/BandProposals'
+import {
+  getOrgSetup, saveOrgSettings, setOrgSetupProgress, createDepartment, getPktProcessMembers,
+  getBandProposals, decideBandProposal, proposeDepartmentBands,
+} from '../api/client'
+
+jest.mock('../api/client', () => ({
+  getOrgSetup: jest.fn(), saveOrgSettings: jest.fn(), setOrgSetupProgress: jest.fn(),
+  createDepartment: jest.fn(), updateDepartment: jest.fn(), createDesignation: jest.fn(), updateDesignation: jest.fn(),
+  getPktProcessMembers: jest.fn(), getBandProposals: jest.fn(), decideBandProposal: jest.fn(),
+  proposeDepartmentBands: jest.fn(), withdrawBandProposal: jest.fn(),
+}))
+jest.mock('../components/TimezoneSettings', () => () => <div>timezone settings</div>)
+
+const setup = (over: any = {}) => ({
+  organisation: { name: 'Acme', timezone: 'Asia/Kolkata' },
+  settings: { band_green_min: 85, band_amber_min: 70, cycle_deadline_days: 7, cycle_reopen_days: 7, course_approval_model: 'head',
+    midcycle_joiner_policy: 'next_cycle', setup_steps_done: [], setup_completed_at: null },
+  steps: ['organisation', 'departments', 'designations', 'bands', 'cycles', 'learning', 'people', 'employees'],
+  departments: [{ id: 'd1', name: 'Ops', is_active: true, head_user_id: 'u1', head_name: 'Asha', member_count: 3, methodology: 'general',
+    band_green_min: null, band_amber_min: null, pending_proposal: null }],
+  designations: [], counts: { employees: 3, processes: 0 },
+  can: { run_wizard: true, edit: true, edit_cycle_policy: true },
+  ...over,
+})
+
+beforeEach(() => {
+  jest.resetAllMocks()
+  ;(getPktProcessMembers as jest.Mock).mockResolvedValue({ employees: [{ id: 'u1', full_name: 'Asha' }] })
+  ;(getBandProposals as jest.Mock).mockResolvedValue({ to_decide: [], mine: [] })
+})
+
+test('wizard: Done marks the step and moves on; Skip moves on without marking', async () => {
+  (getOrgSetup as jest.Mock).mockResolvedValue(setup())
+  ;(setOrgSetupProgress as jest.Mock).mockResolvedValue({})
+  render(<OrgSetup mode="wizard" />)
+  await screen.findByText('Set up your organisation')
+  fireEvent.click(screen.getByRole('button', { name: /Done, next/ }))
+  await waitFor(() => expect(setOrgSetupProgress).toHaveBeenCalledWith('organisation', true))
+  await screen.findByLabelText('Name')
+  fireEvent.click(screen.getByRole('button', { name: /Skip for now/ }))
+  await waitFor(() => expect(setOrgSetupProgress).toHaveBeenCalledWith('departments', false))
+})
+
+test('departments: adds one with its head', async () => {
+  (getOrgSetup as jest.Mock).mockResolvedValue(setup())
+  ;(createDepartment as jest.Mock).mockResolvedValue({})
+  render(<OrgSetup mode="settings" />)
+  fireEvent.click(await screen.findByRole('button', { name: /Departments/ }))
+  fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Sales' } })
+  await waitFor(() => expect(screen.getAllByRole('option', { name: 'Asha' }).length).toBeGreaterThan(0))
+  fireEvent.change(screen.getByLabelText('Head'), { target: { value: 'u1' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+  await waitFor(() => expect(createDepartment).toHaveBeenCalledWith({ name: 'Sales', parent_department_id: null, head_user_id: 'u1', methodology: 'general' }))
+})
+
+test('bands: green must be above amber; saves both', async () => {
+  (getOrgSetup as jest.Mock).mockResolvedValue(setup())
+  ;(saveOrgSettings as jest.Mock).mockResolvedValue({})
+  render(<OrgSetup mode="settings" />)
+  fireEvent.click(await screen.findByRole('button', { name: /Performance bands/ }))
+  fireEvent.change(screen.getByLabelText('Green from'), { target: { value: '60' } })
+  expect(screen.getByText('Green must be above amber.')).toBeInTheDocument()
+  fireEvent.change(screen.getByLabelText('Green from'), { target: { value: '90' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(saveOrgSettings).toHaveBeenCalledWith({ band_green_min: 90, band_amber_min: 70 }))
+})
+
+test('cycle rules are read-only for HR admins', async () => {
+  (getOrgSetup as jest.Mock).mockResolvedValue(setup({ can: { run_wizard: false, edit: true, edit_cycle_policy: false } }))
+  render(<OrgSetup mode="settings" />)
+  fireEvent.click(await screen.findByRole('button', { name: /Review cycles/ }))
+  expect(screen.getByLabelText(/Submission deadline/)).toBeDisabled()
+  expect(screen.getByText('Only the super admin can change these.')).toBeInTheDocument()
+})
+
+test('band proposals: approver approves; head proposes', async () => {
+  (getBandProposals as jest.Mock).mockResolvedValue({
+    to_decide: [{ id: 'p1', department_name: 'Sales', proposed_by_name: 'Ravi', current_green: 85, current_amber: 70, band_green_min: 80, band_amber_min: 60 }],
+    mine: [],
+  })
+  ;(getOrgSetup as jest.Mock).mockResolvedValue(setup())
+  ;(decideBandProposal as jest.Mock).mockResolvedValue({})
+  ;(proposeDepartmentBands as jest.Mock).mockResolvedValue({})
+  render(<BandProposals myUserId="u1" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Approve' }))
+  await waitFor(() => expect(decideBandProposal).toHaveBeenCalledWith('p1', 'approve'))
+  fireEvent.change(await screen.findByLabelText('Green from'), { target: { value: '80' } })
+  fireEvent.change(screen.getByLabelText('Amber from'), { target: { value: '65' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Propose' }))
+  await waitFor(() => expect(proposeDepartmentBands).toHaveBeenCalledWith('d1', 80, 65))
+})
+
+test('band proposals: renders nothing for someone with nothing to do', async () => {
+  (getOrgSetup as jest.Mock).mockResolvedValue(setup({ departments: [] }))
+  const { container } = render(<BandProposals myUserId="u9" />)
+  await waitFor(() => expect(getOrgSetup).toHaveBeenCalled())
+  expect(container).toBeEmptyDOMElement()
+})

@@ -125,7 +125,7 @@ export default function AICoaching() {
             <>
               {/* Overall score */}
               <div style={{ background: 'var(--k-bg-page)', borderRadius: 'var(--k-radius-md)', padding: '14px', marginBottom: '12px', textAlign: 'center' }}>
-                <div style={{ fontSize: '32px', fontWeight: 800, color: overallScore !== null ? colorForScore(overallScore) : 'var(--k-text-muted)' }}>
+                <div style={{ fontSize: '32px', fontWeight: 800, color: overallScore !== null ? colorForScore(overallScore, scorecard?.bands) : 'var(--k-text-muted)' }}>
                   {overallScore !== null ? `${overallScore}%` : '—'}
                 </div>
                 <div style={{ fontSize: '11px', color: 'var(--k-text-muted)', marginTop: '4px' }}>

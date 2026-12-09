@@ -2,10 +2,11 @@ import { useState, useEffect } from 'react'
 import { getTeamScorecards, getReviewCycles, getUserScorecard } from '../api/client'
 import StatRing from '../components/StatRing'
 import MultiSelectDropdown from '../components/MultiSelectDropdown'
-import { BAND_GREEN_MIN, BAND_AMBER_MIN, bandForScore, colorForScore, bgForScore, labelForScore } from '../utils/bands'
+import { BAND_GREEN_MIN, BAND_AMBER_MIN, bandForScore, colorForScore, bgForScore, labelForScore, Bands, BandsWho } from '../utils/bands'
 
 export default function ExecDashboard() {
   const [team, setTeam] = useState<any[]>([])
+  const [cycleDefault, setCycleDefault] = useState<Bands | null>(null)
   const [cycles, setCycles] = useState<any[]>([])
   const [selectedCycle, setSelectedCycle] = useState('')
   const [loading, setLoading] = useState(true)
@@ -14,7 +15,6 @@ export default function ExecDashboard() {
   // Filters
   const [search, setSearch] = useState('')
   const [filterDept, setFilterDept] = useState('all')
-  const [filterManager, setFilterManager] = useState('all')
   const [filterDesignation, setFilterDesignation] = useState<string[]>([])
   const [filterBand, setFilterBand] = useState('all')
   const [filterRag, setFilterRag] = useState('all')
@@ -45,7 +45,8 @@ export default function ExecDashboard() {
         getReviewCycles(),
       ])
       if (teamData.status === 'fulfilled') {
-       setTeam(normalizeTeam(teamData.value.team))
+        setTeam(normalizeTeam(teamData.value.team))
+        setCycleDefault(teamData.value.bands_default ?? null)
         setSelectedCycle(teamData.value.cycle_id || '')
       }
       if (cycleData.status === 'fulfilled') setCycles(cycleData.value.cycles || [])
@@ -60,6 +61,7 @@ export default function ExecDashboard() {
     try {
       const data = await getTeamScorecards(selectedCycle)
       setTeam(normalizeTeam(data.team))
+      setCycleDefault(data.bands_default ?? null)
     } catch (err: any) {
       setError(err.message)
     }
@@ -80,19 +82,20 @@ export default function ExecDashboard() {
 
   // Single org-band source (utils/bands.ts KINALYS-BAND-SOURCE) — this view
   // previously banded at a private 90/75 (Decision-82 debt).
-  function getScoreColor(score: number | null) {
+  // `who`: the bands the API resolved for that person in the viewed cycle (W6).
+  function getScoreColor(score: number | null, who?: BandsWho) {
     if (score === null) return 'var(--k-text-muted)'
-    return colorForScore(score)
+    return colorForScore(score, who ?? cycleDefault)
   }
 
-  function getScoreBand(score: number | null) {
+  function getScoreBand(score: number | null, who?: BandsWho) {
     if (score === null) return 'Not Scored'
-    return labelForScore(score)
+    return labelForScore(score, who ?? cycleDefault)
   }
 
-  function getBandKey(score: number | null) {
+  function getBandKey(score: number | null, who?: BandsWho) {
     if (score === null) return 'not_scored'
-    const band = bandForScore(score)
+    const band = bandForScore(score, who ?? cycleDefault)
     return band === 'green' ? 'high' : band === 'amber' ? 'medium' : 'needs_improvement'
   }
 
@@ -103,9 +106,6 @@ export default function ExecDashboard() {
   // For manager filter — we need manager names. Since team data doesn't include manager_name per member,
   // we use employment_status as a proxy. For now show unique designations that suggest leadership.
   // In a future sprint we can add manager_id join to team query.
-  const leadershipDesignations = designations.filter(d =>
-    d === 'all' || ['manager','lead','avp','vp','director','head','chief','senior'].some(k => d.toLowerCase().includes(k))
-  )
 
   // Active filter count
   const activeFilters = [
@@ -119,7 +119,7 @@ export default function ExecDashboard() {
         !m.designation_name?.toLowerCase().includes(search.toLowerCase())) return false
     if (filterDept !== 'all' && m.department_name !== filterDept) return false
     if (filterDesignation.length > 0 && !filterDesignation.includes(m.designation_name)) return false
-    if (filterBand !== 'all' && getBandKey(m.calculated_score) !== filterBand) return false
+    if (filterBand !== 'all' && getBandKey(m.calculated_score, m.bands) !== filterBand) return false
     if (filterRag === 'green' && Number(m.green_kpis) === 0) return false
     if (filterRag === 'amber' && Number(m.amber_kpis) === 0) return false
     if (filterRag === 'red' && Number(m.red_kpis) === 0) return false
@@ -130,7 +130,6 @@ export default function ExecDashboard() {
   function clearFilters() {
     setSearch('')
     setFilterDept('all')
-    setFilterManager('all')
     setFilterDesignation([])
     setFilterBand('all')
     setFilterRag('all')
@@ -142,9 +141,20 @@ export default function ExecDashboard() {
   const avgScore = scoredMembers.length > 0
     ? Math.round(scoredMembers.reduce((s: number, m: any) => s + Number(m.calculated_score), 0) / scoredMembers.length * 10) / 10
     : null
-  const highPerf = filtered.filter((m: any) => m.calculated_score !== null && m.calculated_score >= BAND_GREEN_MIN).length
-  const medPerf = filtered.filter((m: any) => m.calculated_score !== null && m.calculated_score >= BAND_AMBER_MIN && m.calculated_score < BAND_GREEN_MIN).length
-  const needsImprovement = filtered.filter((m: any) => m.calculated_score !== null && m.calculated_score < BAND_AMBER_MIN).length
+  // Each person is banded by their own department's bands for this cycle (W6).
+  const highPerf = filtered.filter((m: any) => getBandKey(m.calculated_score, m.bands) === 'high').length
+  const medPerf = filtered.filter((m: any) => getBandKey(m.calculated_score, m.bands) === 'medium').length
+  const needsImprovement = filtered.filter((m: any) => getBandKey(m.calculated_score, m.bands) === 'needs_improvement').length
+  // Labels show the cycle's organisation bands, unless some departments run their own.
+  const G = cycleDefault?.green ?? BAND_GREEN_MIN
+  const A = cycleDefault?.amber ?? BAND_AMBER_MIN
+  const mixedBands = team.some((m: any) => m.bands && (Number(m.bands.green) !== G || Number(m.bands.amber) !== A))
+  const rangeHigh = mixedBands ? 'By department bands' : `Score \u2265 ${G}%`
+  const rangeMed = mixedBands ? 'By department bands' : `Score ${A}\u2013${G - 1}%`
+  const rangeLow = mixedBands ? 'By department bands' : `Score below ${A}%`
+  const optHigh = mixedBands ? 'High Performance' : `High Performance (\u2265${G}%)`
+  const optMed = mixedBands ? 'Medium Performance' : `Medium Performance (${A}\u2013${G - 1}%)`
+  const optLow = mixedBands ? 'Needs Improvement' : `Needs Improvement (<${A}%)`
   const notScored = filtered.filter((m: any) => m.calculated_score === null).length
   const totalGreen = team.reduce((sum, m) => sum + Number(m.green_kpis || 0), 0)
   const totalAmber = team.reduce((sum, m) => sum + Number(m.amber_kpis || 0), 0)
@@ -168,11 +178,11 @@ export default function ExecDashboard() {
               <div style={{ fontSize: '13px', color: 'var(--k-text-muted)' }}>{selectedMember.designation_name} · {selectedMember.department_name}</div>
             </div>
             <div style={{ marginLeft: 'auto', textAlign: 'right' }}>
-              <div style={{ fontSize: '32px', fontWeight: 800, color: getScoreColor(selectedMember.calculated_score) }}>
+              <div style={{ fontSize: '32px', fontWeight: 800, color: getScoreColor(selectedMember.calculated_score, selectedMember.bands) }}>
                 {selectedMember.calculated_score !== null ? `${selectedMember.calculated_score}%` : '—'}
               </div>
-              <div style={{ fontSize: '12px', fontWeight: 700, color: getScoreColor(selectedMember.calculated_score) }}>
-                {getScoreBand(selectedMember.calculated_score)}
+              <div style={{ fontSize: '12px', fontWeight: 700, color: getScoreColor(selectedMember.calculated_score, selectedMember.bands) }}>
+                {getScoreBand(selectedMember.calculated_score, selectedMember.bands)}
               </div>
             </div>
           </div>
@@ -218,7 +228,7 @@ export default function ExecDashboard() {
                       </td>
                       <td style={{ padding: '10px 12px', color: 'var(--k-text-muted)' }}>{kpi.target_value ?? '—'}</td>
                       <td style={{ padding: '10px 12px', fontWeight: 600 }}>{kpi.actual_value ?? '—'}</td>
-                      <td style={{ padding: '10px 12px', fontWeight: 700, color: getScoreColor(kpi.score) }}>{kpi.score !== null ? `${Number(kpi.score).toFixed(1)}%` : '—'}</td>
+                      <td style={{ padding: '10px 12px', fontWeight: 700, color: getScoreColor(kpi.score, selectedMember.bands) }}>{kpi.score !== null ? `${Number(kpi.score).toFixed(1)}%` : '—'}</td>
                       <td style={{ padding: '10px 12px' }}>
                         {kpi.rag_status === 'green' && <span style={{ fontSize: '16px' }}>🟢</span>}
                         {kpi.rag_status === 'amber' && <span style={{ fontSize: '16px' }}>🟡</span>}
@@ -339,7 +349,7 @@ export default function ExecDashboard() {
             <div>
               <div className="k-stat-label">High Performance</div>
               <div className="k-stat-value">{highPerf}</div>
-              <div className="k-stat-trend">Score ≥ {BAND_GREEN_MIN}%</div>
+              <div className="k-stat-trend">{rangeHigh}</div>
             </div>
             <StatRing value={filtered.length > 0 ? Math.round((highPerf / filtered.length) * 100) : 0} color="var(--k-success-text)" />
           </div>
@@ -347,7 +357,7 @@ export default function ExecDashboard() {
             <div>
               <div className="k-stat-label">Medium Performance</div>
               <div className="k-stat-value">{medPerf}</div>
-              <div className="k-stat-trend">Score {BAND_AMBER_MIN}–{BAND_GREEN_MIN - 1}%</div>
+              <div className="k-stat-trend">{rangeMed}</div>
             </div>
             <StatRing value={filtered.length > 0 ? Math.round((medPerf / filtered.length) * 100) : 0} color="var(--k-warning-text)" />
           </div>
@@ -355,7 +365,7 @@ export default function ExecDashboard() {
             <div>
               <div className="k-stat-label">Needs Improvement</div>
               <div className="k-stat-value">{needsImprovement}</div>
-              <div className="k-stat-trend">Score below {BAND_AMBER_MIN}%</div>
+              <div className="k-stat-trend">{rangeLow}</div>
             </div>
             <StatRing value={filtered.length > 0 ? Math.round((needsImprovement / filtered.length) * 100) : 0} color="var(--k-danger-text)" />
           </div>
@@ -398,9 +408,9 @@ export default function ExecDashboard() {
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               {[
-                { label: `High Performance (≥${BAND_GREEN_MIN}%)`, count: highPerf, color: 'var(--k-success-text)', band: 'high' },
-                { label: `Medium Performance (${BAND_AMBER_MIN}–${BAND_GREEN_MIN - 1}%)`, count: medPerf, color: 'var(--k-warning-text)', band: 'medium' },
-                { label: `Needs Improvement (<${BAND_AMBER_MIN}%)`, count: needsImprovement, color: 'var(--k-danger-text)', band: 'needs_improvement' },
+                { label: optHigh, count: highPerf, color: 'var(--k-success-text)', band: 'high' },
+                { label: optMed, count: medPerf, color: 'var(--k-warning-text)', band: 'medium' },
+                { label: optLow, count: needsImprovement, color: 'var(--k-danger-text)', band: 'needs_improvement' },
                 { label: 'Not Yet Scored', count: notScored, color: 'var(--k-text-muted)', band: 'not_scored' },
               ].map(band => (
                 <div key={band.label} onClick={() => setFilterBand(filterBand === band.band ? 'all' : band.band)} style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer' }}>
@@ -452,9 +462,9 @@ export default function ExecDashboard() {
             </div>
             <select value={filterBand} onChange={e => setFilterBand(e.target.value)} style={{ fontSize: '13px', padding: '7px 12px', borderRadius: 'var(--k-radius-md)', border: `1px solid ${filterBand !== 'all' ? 'var(--k-brand-primary)' : 'var(--k-border-input)'}`, background: filterBand !== 'all' ? 'var(--k-brand-faint)' : 'var(--k-bg-input)', color: 'var(--k-text-primary)', fontFamily: 'var(--k-font-sans)', cursor: 'pointer' }}>
               <option value="all">All Performance Bands</option>
-              <option value="high">{`High Performance (≥${BAND_GREEN_MIN}%)`}</option>
-              <option value="medium">{`Medium Performance (${BAND_AMBER_MIN}–${BAND_GREEN_MIN - 1}%)`}</option>
-              <option value="needs_improvement">{`Needs Improvement (<${BAND_AMBER_MIN}%)`}</option>
+              <option value="high">{optHigh}</option>
+              <option value="medium">{optMed}</option>
+              <option value="needs_improvement">{optLow}</option>
               <option value="not_scored">Not Yet Scored</option>
             </select>
             <select value={filterRag} onChange={e => setFilterRag(e.target.value)} style={{ fontSize: '13px', padding: '7px 12px', borderRadius: 'var(--k-radius-md)', border: `1px solid ${filterRag !== 'all' ? 'var(--k-brand-primary)' : 'var(--k-border-input)'}`, background: filterRag !== 'all' ? 'var(--k-brand-faint)' : 'var(--k-bg-input)', color: 'var(--k-text-primary)', fontFamily: 'var(--k-font-sans)', cursor: 'pointer' }}>
@@ -492,24 +502,24 @@ export default function ExecDashboard() {
               ) : filtered.map(member => {
                 const pending = Number(member.pending_manager) + Number(member.pending_hr)
                 return (
-                  <tr key={member.id} style={{ borderBottom: '1px solid var(--k-border-default)', background: member.calculated_score !== null && member.calculated_score < BAND_AMBER_MIN ? 'rgba(185,28,28,0.015)' : 'transparent' }}>
+                  <tr key={member.id} style={{ borderBottom: '1px solid var(--k-border-default)', background: getBandKey(member.calculated_score, member.bands) === 'needs_improvement' ? 'rgba(185,28,28,0.015)' : 'transparent' }}>
                     <td style={{ padding: '10px 12px' }}>
                       <div style={{ fontWeight: 600, color: 'var(--k-text-primary)' }}>{member.full_name}</div>
                     </td>
                     <td style={{ padding: '10px 12px', fontSize: '12px', color: 'var(--k-text-muted)' }}>{member.designation_name || '—'}</td>
                     <td style={{ padding: '10px 12px', fontSize: '12px', color: 'var(--k-text-muted)' }}>{member.department_name || '—'}</td>
                     <td style={{ padding: '10px 12px' }}>
-                      <span style={{ fontWeight: 800, fontSize: '14px', color: getScoreColor(member.calculated_score) }}>
+                      <span style={{ fontWeight: 800, fontSize: '14px', color: getScoreColor(member.calculated_score, member.bands) }}>
                         {member.calculated_score !== null ? `${member.calculated_score}%` : '—'}
                       </span>
                     </td>
                     <td style={{ padding: '10px 12px' }}>
                       <span style={{ fontSize: '11px', fontWeight: 700,
-                        color: getScoreColor(member.calculated_score),
-                        background: member.calculated_score !== null ? bgForScore(member.calculated_score) : 'var(--k-bg-page)',
+                        color: getScoreColor(member.calculated_score, member.bands),
+                        background: member.calculated_score !== null ? bgForScore(member.calculated_score, member.bands ?? cycleDefault) : 'var(--k-bg-page)',
                         padding: '2px 8px', borderRadius: '10px'
                       }}>
-                        {getScoreBand(member.calculated_score)}
+                        {getScoreBand(member.calculated_score, member.bands)}
                       </span>
                     </td>
                     <td style={{ padding: '10px 12px', fontWeight: 700, color: 'var(--k-success-text)' }}>{member.green_kpis}</td>

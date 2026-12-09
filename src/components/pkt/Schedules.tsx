@@ -92,7 +92,7 @@ export default function Schedules({ canEdit }: { canEdit: boolean }) {
                       </div>
                     ) : r.id ? (
                       <span>
-                        Day {r.day_of_month} &middot; {r.question_count} questions &middot; pass {r.pass_mark_pct}% &middot; {r.window_days} days
+                        Day {r.day_of_month} &middot; {r.question_count} question{r.question_count === 1 ? '' : 's'} &middot; pass {r.pass_mark_pct}% &middot; {r.window_days} day{r.window_days === 1 ? '' : 's'} to answer
                         {!r.is_active && <span style={{ ...badge('var(--k-text-muted)', 'var(--k-bg-page)'), marginLeft: '6px' }}>off</span>}
                       </span>
                     ) : <span style={{ color: 'var(--k-text-muted)' }}>Not set</span>}

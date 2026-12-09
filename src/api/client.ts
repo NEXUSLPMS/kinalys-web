@@ -1010,3 +1010,63 @@ export async function getMyAdaptiveAssignments() {
     counts_by_reason: Record<string, number>
   }
 }
+// -- Org Setup Wizard + Organisation settings (W6) --
+export async function getBands() {
+  const response = await apiClient.get('/org-setup/bands')
+  return response.data as { cycle_id: string | null; default: { green: number; amber: number }; departments: Record<string, { green: number; amber: number }> }
+}
+
+export async function getOrgSetup() {
+  const response = await apiClient.get('/org-setup')
+  return response.data
+}
+
+export async function saveOrgSettings(data: Record<string, any>) {
+  const response = await apiClient.put('/org-setup/settings', data)
+  return response.data
+}
+
+export async function setOrgSetupProgress(step: string, done: boolean) {
+  const response = await apiClient.put('/org-setup/progress', { step, done })
+  return response.data
+}
+
+export async function createDepartment(data: Record<string, any>) {
+  const response = await apiClient.post('/org-setup/departments', data)
+  return response.data
+}
+
+export async function updateDepartment(id: string, data: Record<string, any>) {
+  const response = await apiClient.put(`/org-setup/departments/${id}`, data)
+  return response.data
+}
+
+export async function createDesignation(data: Record<string, any>) {
+  const response = await apiClient.post('/org-setup/designations', data)
+  return response.data
+}
+
+export async function updateDesignation(id: string, data: Record<string, any>) {
+  const response = await apiClient.put(`/org-setup/designations/${id}`, data)
+  return response.data
+}
+
+export async function proposeDepartmentBands(departmentId: string, green: number, amber: number) {
+  const response = await apiClient.post(`/org-setup/departments/${departmentId}/band-proposals`, { band_green_min: green, band_amber_min: amber })
+  return response.data
+}
+
+export async function getBandProposals() {
+  const response = await apiClient.get('/org-setup/band-proposals')
+  return response.data as { to_decide: any[]; mine: any[] }
+}
+
+export async function decideBandProposal(id: string, decision: 'approve' | 'reject') {
+  const response = await apiClient.post(`/org-setup/band-proposals/${id}/decide`, { decision })
+  return response.data
+}
+
+export async function withdrawBandProposal(id: string) {
+  const response = await apiClient.post(`/org-setup/band-proposals/${id}/withdraw`)
+  return response.data
+}

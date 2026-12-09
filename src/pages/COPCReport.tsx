@@ -43,6 +43,8 @@ export default function COPCReport() {
   const [employees, setEmployees] = useState<Employee[]>([])
   const [summary, setSummary] = useState<Summary | null>(null)
   const [cycle, setCycle] = useState<any>(null)
+  // The cycle's name, else the running quarter - from the API, never hardcoded.
+  const [periodLabel, setPeriodLabel] = useState('')
   const [cycleDefault, setCycleDefault] = useState<Bands | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -62,6 +64,7 @@ export default function COPCReport() {
       setSummary(data.summary || null)
       setEmployees(data.employees || [])
       setCycle(data.cycle || null)
+      setPeriodLabel(data.period_label || '')
       setCycleDefault(data.bands_default ?? null)
     } catch (err: any) {
       setError('Failed to load COPC report')
@@ -152,13 +155,13 @@ export default function COPCReport() {
       {/* Export buttons */}
       <div style={{ display: 'flex', gap: '8px', marginBottom: '16px' }}>
         {['hr_admin','super_admin','leadership','executive','manager'].includes(userRole) && (
-          <button onClick={() => exportCOPCXLSX(employees, summary, cycle?.name || 'Q2 2026')}
+          <button onClick={() => exportCOPCXLSX(employees, summary, cycle?.name || periodLabel)}
             style={{ padding: '7px 16px', background: 'var(--k-success-bg)', color: 'var(--k-success-text)', border: '1px solid var(--k-success-border, #bbf7d0)', borderRadius: 'var(--k-radius-md)', fontSize: '12px', fontWeight: 700, cursor: 'pointer', fontFamily: 'var(--k-font-sans)' }}>
             Download Team XLSX
           </button>
         )}
         {employees.find((e: any) => e.user_id === userId) && (
-          <button onClick={() => { const me = employees.find((e: any) => e.user_id === userId); if(me) exportCOPCPDF(me, cycle?.name || 'Q2 2026') }}
+          <button onClick={() => { const me = employees.find((e: any) => e.user_id === userId); if(me) exportCOPCPDF(me, cycle?.name || periodLabel) }}
             style={{ padding: '7px 16px', background: 'var(--k-ai-bg)', color: 'var(--k-ai-text)', border: '1px solid var(--k-ai-border, #c4b5fd)', borderRadius: 'var(--k-radius-md)', fontSize: '12px', fontWeight: 700, cursor: 'pointer', fontFamily: 'var(--k-font-sans)' }}>
             Download My PDF
           </button>

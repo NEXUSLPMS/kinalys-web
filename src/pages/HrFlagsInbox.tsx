@@ -345,7 +345,7 @@ export default function HrFlagsInbox({ onNavigate }: { onNavigate?: (nav: string
                   <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
                     {[
                       { label: 'Current Score', value: flag.performance_snapshot.current_score ? `${flag.performance_snapshot.current_score}%` : '\u2014' },
-                      { label: 'Q3 Projection', value: flag.performance_snapshot.predicted_score ? `${flag.performance_snapshot.predicted_score}%` : '\u2014' },
+                      { label: flag.performance_snapshot.next_cycle ? `${flag.performance_snapshot.next_cycle} projection` : 'Projection', value: flag.performance_snapshot.predicted_score ? `${flag.performance_snapshot.predicted_score}%` : '\u2014' },
                       { label: 'Trend', value: flag.performance_snapshot.trend_direction || '\u2014' },
                     ].map(stat => (
                       <div key={stat.label} style={{ textAlign: 'center', flex: 1, padding: '6px', background: 'var(--k-bg-page)', borderRadius: 'var(--k-radius-md)' }}>

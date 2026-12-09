@@ -79,6 +79,10 @@ export default function PredictiveAnalysis({ onNavigate }: { onNavigate?: (targe
     return true
   }
 
+  // Cycle labels come from the organisation's real cycles (API), never a hardcoded quarter.
+  const nextLabel: string = teamData?.next_cycle || meData?.next_cycle || 'Next cycle'
+  const curLabel: string = teamData?.current_cycle || meData?.current_cycle || 'Last cycle'
+
   function trendArrow(dir: string) {
     if (dir === 'improving') return { arrow: '\u2191', color: 'var(--k-success-text)' }
     if (dir === 'declining') return { arrow: '\u2193', color: 'var(--k-danger-text)' }
@@ -158,6 +162,7 @@ export default function PredictiveAnalysis({ onNavigate }: { onNavigate?: (targe
           delta: selectedEmployee.delta,
           history: selectedEmployee.history,
           department: selectedEmployee.department_name,
+          next_cycle: nextLabel,
         }
       })
       setFlagSuccess(`${flagType === 'pip' ? 'PIP' : 'Release'} flag submitted to HR. They will review and schedule a conversation.`)
@@ -179,20 +184,20 @@ export default function PredictiveAnalysis({ onNavigate }: { onNavigate?: (targe
 
         <div style={{ marginBottom: '20px' }}>
           <div className="k-page-title">Predictive Performance Analysis</div>
-          <div className="k-page-sub">Q3 2026 projections &middot; {teamData?.cycles_used?.join(' + ') || 'Historical data'} &middot; Click any employee to view full detail</div>
+          <div className="k-page-sub">{nextLabel} projections &middot; {teamData?.cycles_used?.join(' + ') || 'Historical data'} &middot; Click any employee to view full detail</div>
         </div>
 
         {meData?.has_data && (
           <div className="k-card" style={{ marginBottom: '20px', padding: '20px' }}>
-            <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--k-text-muted)', letterSpacing: '1px', marginBottom: '12px' }}>YOUR Q3 2026 PROJECTION</div>
+            <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--k-text-muted)', letterSpacing: '1px', marginBottom: '12px' }}>YOUR {nextLabel.toUpperCase()} PROJECTION</div>
             <div style={{ display: 'flex', gap: '24px', alignItems: 'center', flexWrap: 'wrap' }}>
               <div style={{ textAlign: 'center' }}>
-                <div style={{ fontSize: '11px', color: 'var(--k-text-muted)', marginBottom: '2px' }}>Q2 Score</div>
+                <div style={{ fontSize: '11px', color: 'var(--k-text-muted)', marginBottom: '2px' }}>{meData.current_cycle || curLabel} score</div>
                 <div style={{ fontSize: '32px', fontWeight: 800, color: scoreColor(meData.current_score, meData.current_bands), fontFamily: 'var(--k-font-display)' }}>{meData.current_score}%</div>
               </div>
               <div style={{ fontSize: '28px', color: trendArrow(meData.trend_direction).color, fontWeight: 800 }}>{trendArrow(meData.trend_direction).arrow}</div>
               <div style={{ textAlign: 'center' }}>
-                <div style={{ fontSize: '11px', color: 'var(--k-text-muted)', marginBottom: '2px' }}>Q3 Projection</div>
+                <div style={{ fontSize: '11px', color: 'var(--k-text-muted)', marginBottom: '2px' }}>{nextLabel} projection</div>
                 <div style={{ fontSize: '32px', fontWeight: 800, color: scoreColor(meData.predicted_score, meData.predicted_bands), fontFamily: 'var(--k-font-display)' }}>{meData.predicted_score}%</div>
                 <div style={{ fontSize: '10px', color: 'var(--k-text-muted)' }}>{meData.pessimistic_score}% &ndash; {meData.optimistic_score}% range</div>
               </div>
@@ -213,7 +218,7 @@ export default function PredictiveAnalysis({ onNavigate }: { onNavigate?: (targe
           <>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px', marginBottom: '16px' }}>
               {[
-                { label: 'AVG Q3 PROJECTION', value: `${filteredAvg}%`, ring: filteredAvg, color: scoreColor(filteredAvg), bg: 'var(--k-bg-card)' },
+                { label: `AVG ${nextLabel.toUpperCase()} PROJECTION`, value: `${filteredAvg}%`, ring: filteredAvg, color: scoreColor(filteredAvg), bg: 'var(--k-bg-card)' },
                 { label: 'IMPROVING', value: filteredImproving, sub: 'employees', ring: filteredWithData.length > 0 ? Math.round((filteredImproving / filteredWithData.length) * 100) : 0, color: 'var(--k-success-text)', bg: 'var(--k-success-bg)' },
                 { label: 'DECLINING', value: filteredDeclining, sub: 'employees', ring: filteredWithData.length > 0 ? Math.round((filteredDeclining / filteredWithData.length) * 100) : 0, color: 'var(--k-danger-text)', bg: 'var(--k-danger-bg)' },
                 { label: 'SLIP ALERTS', value: filteredAlerts, sub: 'Green to Amber risk', ring: filteredWithData.length > 0 ? Math.round((filteredAlerts / filteredWithData.length) * 100) : 0, color: filteredAlerts > 0 ? 'var(--k-warning-text)' : 'var(--k-text-muted)', bg: filteredAlerts > 0 ? 'var(--k-warning-bg)' : 'var(--k-bg-card)' },
@@ -250,7 +255,7 @@ export default function PredictiveAnalysis({ onNavigate }: { onNavigate?: (targe
 
             <div className="k-card">
               <div style={{ display: 'grid', gridTemplateColumns: '2fr 1.5fr 1fr 1fr 1fr 1.2fr', padding: '10px 16px', background: 'var(--k-bg-page)', borderBottom: '1px solid var(--k-border-default)' }}>
-                {['Employee', 'Department', 'Q2 Score', 'Q3 Projection', 'Trend', 'Status'].map((h, i) => (
+                {['Employee', 'Department', `${curLabel} score`, `${nextLabel} projection`, 'Trend', 'Status'].map((h, i) => (
                   <div key={h} style={{ fontSize: '11px', fontWeight: 700, color: 'var(--k-text-muted)', letterSpacing: '1px', textAlign: i >= 2 ? 'center' : 'left' }}>{h}</div>
                 ))}
               </div>
@@ -318,7 +323,7 @@ export default function PredictiveAnalysis({ onNavigate }: { onNavigate?: (targe
                 <>
                   <div style={{ fontSize: '20px', color: trendArrow(selectedEmployee.trend_direction).color, fontWeight: 800 }}>{trendArrow(selectedEmployee.trend_direction).arrow}</div>
                   <div style={{ textAlign: 'center' }}>
-                    <div style={{ fontSize: '10px', color: 'var(--k-text-muted)', marginBottom: '2px' }}>Q3 Projected</div>
+                    <div style={{ fontSize: '10px', color: 'var(--k-text-muted)', marginBottom: '2px' }}>{nextLabel} projected</div>
                     <div style={{ fontSize: '22px', fontWeight: 800, color: scoreColor(selectedEmployee.predicted_score), fontFamily: 'var(--k-font-display)' }}>{selectedEmployee.predicted_score}%</div>
                   </div>
                 </>
@@ -326,9 +331,9 @@ export default function PredictiveAnalysis({ onNavigate }: { onNavigate?: (targe
             </div>
             <div style={{ fontSize: '12px', color: 'var(--k-text-muted)', lineHeight: 1.6, padding: '10px', background: 'var(--k-bg-page)', borderRadius: 'var(--k-radius-md)' }}>
               {selectedEmployee.trend_direction === 'declining'
-                ? `${selectedEmployee.full_name.split(' ')[0]} has been on a declining trajectory. Their score dropped ${Math.abs(selectedEmployee.delta || 0)}% between cycles. Without intervention, Q3 is projected at ${selectedEmployee.predicted_score}%. Immediate coaching is recommended.`
+                ? `${selectedEmployee.full_name.split(' ')[0]} has been on a declining trajectory. Their score dropped ${Math.abs(selectedEmployee.delta || 0)}% between cycles. Without intervention, ${nextLabel} is projected at ${selectedEmployee.predicted_score}%. Immediate coaching is recommended.`
                 : selectedEmployee.trend_direction === 'improving'
-                ? `${selectedEmployee.full_name.split(' ')[0]} is on an improving trajectory, up ${selectedEmployee.delta || 0}% between cycles. Q3 is projected at ${selectedEmployee.predicted_score}%. Continue to support this growth.`
+                ? `${selectedEmployee.full_name.split(' ')[0]} is on an improving trajectory, up ${selectedEmployee.delta || 0}% between cycles. ${nextLabel} is projected at ${selectedEmployee.predicted_score}%. Continue to support this growth.`
                 : `${selectedEmployee.full_name.split(' ')[0]}'s performance is stable at ${selectedEmployee.current_score}%. ${selectedEmployee.predicted_rag === 'amber' || selectedEmployee.predicted_rag === 'red' ? 'They remain in the ' + selectedEmployee.predicted_rag + ' zone. Targeted KPI coaching could help them reach green.' : 'Maintaining strong performance.'}`}
               {selectedEmployee.slip_alert && ' Currently Green but predicted to slip - early intervention recommended.'}
             </div>

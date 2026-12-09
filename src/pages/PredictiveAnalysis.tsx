@@ -2,7 +2,7 @@ import { addDays, todayISO } from '../utils/dates'
 import { useState, useEffect } from 'react'
 import { getPredictiveTeam, getPredictiveMe, getMyProfile, submitEmployeeFlag, getUserScorecard } from '../api/client'
 import StatRing from '../components/StatRing'
-import { colorForScore, colorForBand, bgForBand } from '../utils/bands'
+import { colorForScore, colorForBand, bgForBand, BandsWho } from '../utils/bands'
 
 export default function PredictiveAnalysis({ onNavigate }: { onNavigate?: (target: string) => void }) {
   const [teamData, setTeamData] = useState<any>(null)
@@ -87,8 +87,9 @@ export default function PredictiveAnalysis({ onNavigate }: { onNavigate?: (targe
 
   // Single org-band source (utils/bands.ts KINALYS-BAND-SOURCE) — this view
   // previously banded at a private 90/75, out of step with the engine RAG.
-  function scoreColor(score: number) {
-    return colorForScore(score)
+  // `who`: the bands the API resolved for that score's person and cycle (W6).
+  function scoreColor(score: number, who?: BandsWho) {
+    return colorForScore(score, who)
   }
 
   function ragColor(rag: string) {
@@ -187,12 +188,12 @@ export default function PredictiveAnalysis({ onNavigate }: { onNavigate?: (targe
             <div style={{ display: 'flex', gap: '24px', alignItems: 'center', flexWrap: 'wrap' }}>
               <div style={{ textAlign: 'center' }}>
                 <div style={{ fontSize: '11px', color: 'var(--k-text-muted)', marginBottom: '2px' }}>Q2 Score</div>
-                <div style={{ fontSize: '32px', fontWeight: 800, color: scoreColor(meData.current_score), fontFamily: 'var(--k-font-display)' }}>{meData.current_score}%</div>
+                <div style={{ fontSize: '32px', fontWeight: 800, color: scoreColor(meData.current_score, meData.current_bands), fontFamily: 'var(--k-font-display)' }}>{meData.current_score}%</div>
               </div>
               <div style={{ fontSize: '28px', color: trendArrow(meData.trend_direction).color, fontWeight: 800 }}>{trendArrow(meData.trend_direction).arrow}</div>
               <div style={{ textAlign: 'center' }}>
                 <div style={{ fontSize: '11px', color: 'var(--k-text-muted)', marginBottom: '2px' }}>Q3 Projection</div>
-                <div style={{ fontSize: '32px', fontWeight: 800, color: scoreColor(meData.predicted_score), fontFamily: 'var(--k-font-display)' }}>{meData.predicted_score}%</div>
+                <div style={{ fontSize: '32px', fontWeight: 800, color: scoreColor(meData.predicted_score, meData.predicted_bands), fontFamily: 'var(--k-font-display)' }}>{meData.predicted_score}%</div>
                 <div style={{ fontSize: '10px', color: 'var(--k-text-muted)' }}>{meData.pessimistic_score}% &ndash; {meData.optimistic_score}% range</div>
               </div>
               <div style={{ flex: 1, borderLeft: '1px solid var(--k-border-default)', paddingLeft: '20px' }}>
@@ -271,10 +272,10 @@ export default function PredictiveAnalysis({ onNavigate }: { onNavigate?: (targe
                     </div>
                     <div style={{ fontSize: '12px', color: 'var(--k-text-secondary)', display: 'flex', alignItems: 'center' }}>{p.department_name || '-'}</div>
                     <div style={{ textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      {p.current_score !== null ? <span style={{ fontSize: '14px', fontWeight: 700, color: scoreColor(p.current_score), fontFamily: 'var(--k-font-display)' }}>{p.current_score}%</span> : <span style={{ color: 'var(--k-text-muted)' }}>-</span>}
+                      {p.current_score !== null ? <span style={{ fontSize: '14px', fontWeight: 700, color: scoreColor(p.current_score, p.current_bands), fontFamily: 'var(--k-font-display)' }}>{p.current_score}%</span> : <span style={{ color: 'var(--k-text-muted)' }}>-</span>}
                     </div>
                     <div style={{ textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      {p.predicted_score !== null ? <span style={{ fontSize: '14px', fontWeight: 700, color: scoreColor(p.predicted_score), fontFamily: 'var(--k-font-display)' }}>{p.predicted_score}%</span> : <span style={{ color: 'var(--k-text-muted)' }}>-</span>}
+                      {p.predicted_score !== null ? <span style={{ fontSize: '14px', fontWeight: 700, color: scoreColor(p.predicted_score, p.predicted_bands), fontFamily: 'var(--k-font-display)' }}>{p.predicted_score}%</span> : <span style={{ color: 'var(--k-text-muted)' }}>-</span>}
                     </div>
                     <div style={{ textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
                       <span style={{ fontSize: '20px', fontWeight: 800, color: trend.color }}>{trend.arrow}</span>
@@ -310,7 +311,7 @@ export default function PredictiveAnalysis({ onNavigate }: { onNavigate?: (targe
               {selectedEmployee.history?.map((h: any, i: number) => (
                 <div key={i} style={{ textAlign: 'center' }}>
                   <div style={{ fontSize: '10px', color: 'var(--k-text-muted)', marginBottom: '2px' }}>{h.cycle_name}</div>
-                  <div style={{ fontSize: '22px', fontWeight: 800, color: scoreColor(h.score), fontFamily: 'var(--k-font-display)' }}>{h.score}%</div>
+                  <div style={{ fontSize: '22px', fontWeight: 800, color: scoreColor(h.score, h.bands), fontFamily: 'var(--k-font-display)' }}>{h.score}%</div>
                 </div>
               ))}
               {selectedEmployee.history?.length > 0 && (

@@ -1,12 +1,13 @@
 import { useState, useEffect } from 'react'
 import { getTalentAssessments, setTalentPotential } from '../api/client'
-import { BAND_GREEN_MIN, bandForScore, colorForScore } from '../utils/bands'
+import { bandsFor, bandForScore, colorForScore, Bands, BandsWho } from '../utils/bands'
 
 interface Employee {
   id: string
   full_name: string
   email: string
   employment_status: string
+  bands?: Bands
   department_name: string
   designation_name: string
   overall_score: number | null
@@ -51,9 +52,9 @@ function getBoxFromBands(perf: string, pot: string): string {
 // High suggestion follows the org green band (utils/bands.ts
 // KINALYS-BAND-SOURCE, F2b); the 80% floor is the 9-box ELIGIBILITY rule
 // (Sprint 5), deliberately NOT a band-source value.
-function getSuggestedPotential(score: number | null): 'low' | 'medium' | 'high' | null {
+function getSuggestedPotential(score: number | null, who?: BandsWho): 'low' | 'medium' | 'high' | null {
   if (score === null) return null
-  if (score >= BAND_GREEN_MIN) return 'high'
+  if (score >= bandsFor(who).green) return 'high'
   if (score >= 80) return 'medium'
   return null // below 80 = Need Improvement, not eligible
 }
@@ -65,8 +66,8 @@ function isEligibleForGrid(score: number | null): boolean {
 // F2b: performance AXIS banding from the single org-band source — mirrors the
 // API's getPerformanceBand (green->high, amber->medium, red->low). Was a
 // private 90/80, out of step with the API's 75/50.
-function perfAxisBand(score: number): 'low' | 'medium' | 'high' {
-  const band = bandForScore(score)
+function perfAxisBand(score: number, who?: BandsWho): 'low' | 'medium' | 'high' {
+  const band = bandForScore(score, who)
   return band === 'green' ? 'high' : band === 'amber' ? 'medium' : 'low'
 }
 
@@ -98,7 +99,7 @@ export default function TalentGrid() {
   }
 
   function openAssessModal(emp: Employee) {
-    const suggested = getSuggestedPotential(emp.final_score)
+    const suggested = getSuggestedPotential(emp.final_score, emp.bands)
     setSelectedEmployee(emp)
     setPotentialForm({
       rating: emp.potential_rating || suggested || 'medium',
@@ -108,14 +109,14 @@ export default function TalentGrid() {
   }
 
   function handleRatingChange(rating: 'low' | 'medium' | 'high') {
-    const suggested = getSuggestedPotential(selectedEmployee?.final_score ?? null)
+    const suggested = getSuggestedPotential(selectedEmployee?.final_score ?? null, selectedEmployee?.bands)
     setPotentialForm(prev => ({ ...prev, rating }))
     setNotesRequired(suggested !== null && rating !== suggested)
   }
 
   async function savePotential() {
     if (!selectedEmployee) return
-    const suggested = getSuggestedPotential(selectedEmployee.final_score)
+    const suggested = getSuggestedPotential(selectedEmployee.final_score, selectedEmployee.bands)
     const isOverride = suggested !== null && potentialForm.rating !== suggested
     if (isOverride && !potentialForm.notes.trim()) {
       setNotesRequired(true)
@@ -149,7 +150,7 @@ export default function TalentGrid() {
     return employees.filter(e => {
       if (!e.potential_rating || !isEligibleForGrid(e.final_score)) return false
       const perf = e.performance_band ||
-        (e.final_score !== null ? perfAxisBand(e.final_score) : null)
+        (e.final_score !== null ? perfAxisBand(e.final_score, e.bands) : null)
       return perf === perfBand && e.potential_rating === potBand
     })
   }
@@ -310,7 +311,7 @@ export default function TalentGrid() {
                   <tbody>
                     {eligibleEmployees.map(emp => {
                       const config = emp.box_position ? BOX_CONFIG[emp.box_position] : null
-                      const suggested = getSuggestedPotential(emp.final_score)
+                      const suggested = getSuggestedPotential(emp.final_score, emp.bands)
                       const isOverride = emp.potential_rating && suggested && emp.potential_rating !== suggested
                       return (
                         <tr key={emp.id} style={{ borderBottom: '1px solid var(--k-border-default)' }}>
@@ -320,7 +321,7 @@ export default function TalentGrid() {
                           </td>
                           <td style={{ padding: '10px 12px', color: 'var(--k-text-muted)', fontSize: '12px' }}>{emp.department_name || '—'}</td>
                           <td style={{ padding: '10px 12px' }}>
-                            <span style={{ fontWeight: 700, color: colorForScore(emp.final_score!) }}>
+                            <span style={{ fontWeight: 700, color: colorForScore(emp.final_score!, emp.bands) }}>
                               {emp.final_score}%
                             </span>
                           </td>
@@ -430,10 +431,10 @@ export default function TalentGrid() {
               </div>
 
               {/* System suggestion */}
-              {getSuggestedPotential(selectedEmployee.final_score) && (
+              {getSuggestedPotential(selectedEmployee.final_score, selectedEmployee.bands) && (
                 <div style={{ background: 'var(--k-success-bg)', border: '1px solid var(--k-success-border)', borderRadius: 'var(--k-radius-md)', padding: '12px 14px', marginBottom: '16px', fontSize: '12px', color: 'var(--k-success-text)', lineHeight: 1.6 }}>
                   💡 <strong>System suggestion:</strong> Based on a score of {selectedEmployee.final_score}%,
-                  Kinalys suggests <strong>{getSuggestedPotential(selectedEmployee.final_score)?.toUpperCase()}</strong> potential.
+                  Kinalys suggests <strong>{getSuggestedPotential(selectedEmployee.final_score, selectedEmployee.bands)?.toUpperCase()}</strong> potential.
                   You can accept this or override it — overrides require a written justification.
                 </div>
               )}
@@ -447,7 +448,7 @@ export default function TalentGrid() {
                 <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--k-text-muted)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '10px' }}>Potential Rating</div>
                 <div style={{ display: 'flex', gap: '10px' }}>
                   {(['low', 'medium', 'high'] as const).map(rating => {
-                    const suggested = getSuggestedPotential(selectedEmployee.final_score)
+                    const suggested = getSuggestedPotential(selectedEmployee.final_score, selectedEmployee.bands)
                     const isSuggested = rating === suggested
                     const isSelected = potentialForm.rating === rating
                     return (
@@ -481,7 +482,7 @@ export default function TalentGrid() {
               <div style={{ marginBottom: '20px' }}>
                 <div style={{ fontSize: '12px', fontWeight: 700, color: notesRequired ? 'var(--k-danger-text)' : 'var(--k-text-muted)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '6px' }}>
                   {notesRequired ? '⚠ Justification Required for Override' : 'Notes'}
-                  {!notesRequired && getSuggestedPotential(selectedEmployee.final_score) !== potentialForm.rating && ' (required — override detected)'}
+                  {!notesRequired && getSuggestedPotential(selectedEmployee.final_score, selectedEmployee.bands) !== potentialForm.rating && ' (required — override detected)'}
                 </div>
                 <textarea
                   value={potentialForm.notes}

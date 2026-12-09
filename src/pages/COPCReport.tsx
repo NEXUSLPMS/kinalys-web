@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { getCOPCReport, getMyProfile } from '../api/client'
 import { exportCOPCPDF, exportCOPCXLSX } from '../utils/reportExport'
-import { BAND_GREEN_MIN, BAND_AMBER_MIN } from '../utils/bands'
+import { BAND_GREEN_MIN, BAND_AMBER_MIN, Bands } from '../utils/bands'
 
 interface KPI {
   kpi_id: string
@@ -22,6 +22,7 @@ interface Employee {
   kpis: KPI[]
   copc_index: number
   classification: 'E' | 'S' | 'U'
+  bands?: Bands
   green_count: number
   amber_count: number
   red_count: number
@@ -42,6 +43,7 @@ export default function COPCReport() {
   const [employees, setEmployees] = useState<Employee[]>([])
   const [summary, setSummary] = useState<Summary | null>(null)
   const [cycle, setCycle] = useState<any>(null)
+  const [cycleDefault, setCycleDefault] = useState<Bands | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [expanded, setExpanded] = useState<string | null>(null)
@@ -60,6 +62,7 @@ export default function COPCReport() {
       setSummary(data.summary || null)
       setEmployees(data.employees || [])
       setCycle(data.cycle || null)
+      setCycleDefault(data.bands_default ?? null)
     } catch (err: any) {
       setError('Failed to load COPC report')
     } finally {
@@ -91,13 +94,12 @@ export default function COPCReport() {
     return 'var(--k-danger-text)'
   }
 
-  function ragBg(r: string) {
-    if (r === 'green') return 'var(--k-success-bg)'
-    if (r === 'amber') return 'var(--k-warning-bg)'
-    return 'var(--k-danger-bg)'
-  }
 
   const filtered = filter === 'ALL' ? employees : employees.filter(e => e.classification === filter)
+  // Legend: the cycle's organisation bands, unless some departments run their own (W6).
+  const G = cycleDefault?.green ?? BAND_GREEN_MIN
+  const A = cycleDefault?.amber ?? BAND_AMBER_MIN
+  const mixedBands = employees.some(e => e.bands && (Number(e.bands.green) !== G || Number(e.bands.amber) !== A))
 
   if (loading) return (
     <div className="k-page">
@@ -215,9 +217,9 @@ export default function COPCReport() {
             )}
           </div>
           <div style={{ display: 'flex', gap: '24px', marginTop: '10px' }}>
-            <span style={{ fontSize: '11px', color: 'var(--k-success-text)' }}>● Excellent ≥{BAND_GREEN_MIN}%</span>
-            <span style={{ fontSize: '11px', color: 'var(--k-warning-text)' }}>● Satisfactory ≥{BAND_AMBER_MIN}%</span>
-            <span style={{ fontSize: '11px', color: 'var(--k-danger-text)' }}>● Unsatisfactory &lt;{BAND_AMBER_MIN}%</span>
+            <span style={{ fontSize: '11px', color: 'var(--k-success-text)' }}>● Excellent {mixedBands ? '(department bands)' : `\u2265${G}%`}</span>
+            <span style={{ fontSize: '11px', color: 'var(--k-warning-text)' }}>● Satisfactory {mixedBands ? '(department bands)' : `\u2265${A}%`}</span>
+            <span style={{ fontSize: '11px', color: 'var(--k-danger-text)' }}>● Unsatisfactory {mixedBands ? '(department bands)' : `<${A}%`}</span>
           </div>
         </div>
       )}

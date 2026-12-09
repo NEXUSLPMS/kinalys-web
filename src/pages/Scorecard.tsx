@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { AdaptiveLearningCard } from '../components/AdaptiveLearningCard'
 import { getMyScorecard, updateKpiActual, getTeamScorecards, getUserScorecard, getReviewCycles, proposeKpi, logKpiWarningAcknowledged } from '../api/client'
 import StatRing from '../components/StatRing'
-import { bandForScore, colorForScore } from '../utils/bands'
+import { bandForScore, colorForScore, Bands, BandsWho } from '../utils/bands'
 
 interface KpiAssignment {
   id: string
@@ -30,6 +30,7 @@ interface TeamMember {
   department_name: string | null
   designation_name: string | null
   employment_status: string
+  bands?: Bands
   total_kpis: number
   live_kpis: number
   green_kpis: number
@@ -206,11 +207,12 @@ async function submitProposal() {
       setProposing(false)
     }
   }
-  function getScoreColor(score: number | null) {
+  // `who`: the bands the API resolved for that person and cycle (W6).
+  function getScoreColor(score: number | null, who?: BandsWho) {
     // Single org-band source (utils/bands.ts KINALYS-BAND-SOURCE) — this view
     // previously banded at a private 90/80.
     if (score === null) return 'var(--k-text-muted)'
-    return colorForScore(score)
+    return colorForScore(score, who)
   }
 
   const liveKpis = myScorecard?.kpis?.filter((k: any) => k.status === 'live') || []
@@ -290,18 +292,18 @@ async function submitProposal() {
               <div className="k-stat-card accent" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <div>
                   <div className="k-stat-label">Overall Score</div>
-                  <div className="k-stat-value" style={{ color: getScoreColor(overall) }}>
+                  <div className="k-stat-value" style={{ color: getScoreColor(overall, myScorecard?.bands) }}>
                     {overall !== null ? `${overall}%` : '\u2014'}
                   </div>
                   <div className="k-stat-trend">
                     {overall !== null
-                      ? bandForScore(overall) === 'green' ? '\u{1F7E2} High Performance'
-                        : bandForScore(overall) === 'amber' ? '\u{1F7E1} Medium Performance'
+                      ? bandForScore(overall, myScorecard?.bands) === 'green' ? '\u{1F7E2} High Performance'
+                        : bandForScore(overall, myScorecard?.bands) === 'amber' ? '\u{1F7E1} Medium Performance'
                         : '\u{1F534} Needs Improvement'
                       : 'No score yet'}
                   </div>
                 </div>
-                <StatRing value={overall ?? 0} color={getScoreColor(overall)} />
+                <StatRing value={overall ?? 0} color={getScoreColor(overall, myScorecard?.bands)} />
               </div>
               <div className="k-stat-card green">
                 <div className="k-stat-label">Live KPIs</div>
@@ -610,7 +612,7 @@ async function submitProposal() {
                             <div style={{ fontSize: '11px', color: 'var(--k-text-muted)' }}>{member.designation_name || '—'} · {member.department_name || '—'}</div>
                           </td>
                           <td style={{ padding: '10px 12px' }}>
-                            <span style={{ fontWeight: 800, fontSize: '15px', color: getScoreColor(score) }}>
+                            <span style={{ fontWeight: 800, fontSize: '15px', color: getScoreColor(score, member.bands) }}>
                               {score !== null ? `${score}%` : '—'}
                             </span>
                           </td>
@@ -657,7 +659,7 @@ async function submitProposal() {
                 <div style={{ fontSize: '16px', fontWeight: 700, color: 'var(--k-text-primary)' }}>{selectedMember.full_name}</div>
                 <div style={{ fontSize: '12px', color: 'var(--k-text-muted)' }}>{selectedMember.designation_name} · {selectedMember.department_name}</div>
               </div>
-              <div style={{ marginLeft: 'auto', fontSize: '24px', fontWeight: 800, color: getScoreColor(selectedMember.calculated_score) }}>
+              <div style={{ marginLeft: 'auto', fontSize: '24px', fontWeight: 800, color: getScoreColor(selectedMember.calculated_score, memberScorecard?.bands ?? selectedMember.bands) }}>
                 {selectedMember.calculated_score !== null ? `${selectedMember.calculated_score}%` : '—'}
               </div>
             </div>
@@ -691,7 +693,7 @@ async function submitProposal() {
                           <td style={{ padding: '10px 12px', fontWeight: 700, color: 'var(--k-brand-primary)' }}>{kpi.weight_pct}%</td>
                           <td style={{ padding: '10px 12px' }}>{kpi.target_value ?? '—'}</td>
                           <td style={{ padding: '10px 12px', fontWeight: 600 }}>{kpi.actual_value ?? '—'}</td>
-                          <td style={{ padding: '10px 12px', fontWeight: 700, color: getScoreColor(kpi.score) }}>{kpi.score !== null ? `${Number(kpi.score).toFixed(1)}%` : '—'}</td>
+                          <td style={{ padding: '10px 12px', fontWeight: 700, color: getScoreColor(kpi.score, memberScorecard?.bands) }}>{kpi.score !== null ? `${Number(kpi.score).toFixed(1)}%` : '—'}</td>
                           <td style={{ padding: '10px 12px' }}>{rag ? <span style={{ fontSize: '16px' }}>{rag.label}</span> : '—'}</td>
                         </tr>
                       )

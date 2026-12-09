@@ -24,6 +24,7 @@ export default function CourseViewer({ courseId, courseTitle, enrollmentId, onBa
   const [loading, setLoading] = useState(true)
   const [completing, setCompleting] = useState(false)
   const [courseCompleted, setCourseCompleted] = useState(false)
+  const [assessmentDue, setAssessmentDue] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const player = useRef<ScormPlayerHandle | null>(null)
 
@@ -42,6 +43,7 @@ export default function CourseViewer({ courseId, courseTitle, enrollmentId, onBa
       setSections(data.sections || [])
       setCompletedSections(data.enrollment?.completed_sections || [])
       if (data.enrollment?.status === 'completed') setCourseCompleted(true)
+      if (data.enrollment?.status === 'assessment_due') setAssessmentDue(true)
     } catch (err: any) {
       setError(err.message)
     } finally {
@@ -58,6 +60,7 @@ export default function CourseViewer({ courseId, courseTitle, enrollmentId, onBa
       if (data.course_completed) {
         setCourseCompleted(true)
       }
+      if (data.assessment_due) setAssessmentDue(true)
     } catch (err: any) {
       setError(err.message)
     } finally {
@@ -186,6 +189,7 @@ export default function CourseViewer({ courseId, courseTitle, enrollmentId, onBa
                     onSectionComplete={(course) => {
                       setCompletedSections(prev => prev.includes(currentSection.id) ? prev : [...prev, currentSection.id])
                       if (course?.completed) setCourseCompleted(true)
+                      if (course?.assessment_due) setAssessmentDue(true)
                     }}
                   />
                 </div>
@@ -226,6 +230,16 @@ export default function CourseViewer({ courseId, courseTitle, enrollmentId, onBa
                   </button>
                 )}
               </div>
+
+              {assessmentDue && !courseCompleted && (
+                <div style={{ marginTop: '32px', background: 'var(--k-brand-faint)', border: '1px solid var(--k-brand-primary)', borderRadius: 'var(--k-radius-lg)', padding: '20px', maxWidth: '720px' }}>
+                  <div style={{ fontSize: '15px', fontWeight: 800, color: 'var(--k-text-primary)', marginBottom: '6px' }}>All modules done &mdash; one step left</div>
+                  <div style={{ fontSize: '13px', color: 'var(--k-text-secondary)', marginBottom: '12px' }}>
+                    Pass the course assessment to complete the course and get your certificate.
+                  </div>
+                  <button type="button" onClick={onComplete} className="k-btn k-btn-primary" style={{ fontSize: '13px', padding: '8px 20px' }}>Go to the assessment</button>
+                </div>
+              )}
 
               {/* Course completed celebration */}
               {courseCompleted && (

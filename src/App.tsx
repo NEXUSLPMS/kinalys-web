@@ -511,7 +511,7 @@ function Dashboard() {
           ) : activeNav === 'competency' ? (
           <CompetencyFramework />
           ) : activeNav === 'pkt' ? (
-          <PKTEngine />
+          <PKTEngine role={profile?.role || 'individual_contributor'} isLearningTeam={!!profile?.isLearningTeam} />
           ) : activeNav === 'copcreport' ? (
           <COPCReport />
           ) : activeNav === 'sixsigmareport' ? (

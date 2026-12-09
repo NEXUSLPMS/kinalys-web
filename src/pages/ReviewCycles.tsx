@@ -24,6 +24,8 @@ interface ReviewCycle {
   // Stage C (W7): active cycles carry their submission deadline (last day open).
   submission_deadline?: string
   can_close?: boolean
+  kpi_setting?: { proposal_cutoff: string; manager_approval: string; hr_approval: string; kpis_live: string }
+  kpi_setting_passed?: boolean
 }
 
 const CYCLE_TYPES = [
@@ -263,11 +265,17 @@ export default function ReviewCycles() {
                       <td style={{ padding: '12px 16px', color: 'var(--k-text-muted)', textTransform: 'uppercase' }}>{c.methodology}</td>
                       <td style={{ padding: '12px 16px', color: 'var(--k-text-muted)' }}>
                         {fmtDay(c.start_date)} {'\u2192'} {fmtDay(c.end_date)}
+                        {c.kpi_setting && (
+                          <div style={{ fontSize: '11px', marginTop: '3px', color: c.kpi_setting_passed ? 'var(--k-warning-text)' : 'var(--k-text-muted)' }}>
+                            {`KPI setting: proposals by ${fmtDay(c.kpi_setting.proposal_cutoff)}, live by ${fmtDay(c.kpi_setting.kpis_live)}`}
+                            {c.kpi_setting_passed ? ' (passed)' : ''}
+                          </div>
+                        )}
                         {c.status === 'active' && c.submission_deadline && (
-                          <div style={{ fontSize: '11px', marginTop: '3px', color: c.can_close ? 'var(--k-warning-text)' : 'var(--k-text-muted)' }}>
+                          <div style={{ fontSize: '11px', marginTop: '2px', color: c.can_close ? 'var(--k-warning-text)' : 'var(--k-text-muted)' }}>
                             {c.can_close
-                              ? `Deadline passed (${fmtDay(c.submission_deadline)}): closes automatically tonight`
-                              : `Open for submissions until ${fmtDay(c.submission_deadline)}, then closes automatically`}
+                              ? `Results deadline passed (${fmtDay(c.submission_deadline)}): closes automatically tonight`
+                              : `Results due by ${fmtDay(c.submission_deadline)}, then the cycle closes automatically`}
                           </div>
                         )}
                       </td>

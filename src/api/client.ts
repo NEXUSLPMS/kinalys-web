@@ -1061,8 +1061,8 @@ export async function getBandProposals() {
   return response.data as { to_decide: any[]; mine: any[] }
 }
 
-export async function decideBandProposal(id: string, decision: 'approve' | 'reject') {
-  const response = await apiClient.post(`/org-setup/band-proposals/${id}/decide`, { decision })
+export async function decideBandProposal(id: string, decision: 'approve' | 'reject', reason?: string) {
+  const response = await apiClient.post(`/org-setup/band-proposals/${id}/decide`, decision === 'reject' ? { decision, reason } : { decision })
   return response.data
 }
 

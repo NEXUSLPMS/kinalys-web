@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { decideBandProposal, getBandProposals, getOrgSetup, proposeDepartmentBands, withdrawBandProposal } from '../api/client'
 import { alertBox, btn, card, errText, input, label, td, th } from './pkt/ui'
+import { isGenuineNote } from '../utils/genuineNote'
 
 // Department bands (W6): a department's head proposes its bands; the head's own
 // reporting manager (e.g. COO / CEO) approves or rejects. HR is not involved.
@@ -12,6 +13,8 @@ export default function BandProposals({ myUserId }: { myUserId?: string }) {
   const [form, setForm] = useState<Record<string, { g: string; a: string }>>({})
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  // Rejecting needs a reason the head can act on; it is checked here and again by the API.
+  const [rejecting, setRejecting] = useState<{ id: string; reason: string } | null>(null)
 
   useEffect(() => { load() }, []) // eslint-disable-line
   async function load() {
@@ -25,7 +28,7 @@ export default function BandProposals({ myUserId }: { myUserId?: string }) {
   }
   async function run(fn: () => Promise<any>, ok: string) {
     setError(null); setNotice(null)
-    try { await fn(); setNotice(ok); await load() } catch (e) { setError(errText(e, 'That did not save.')) }
+    try { await fn(); setNotice(ok); setRejecting(null); await load() } catch (e) { setError(errText(e, 'That did not save.')) }
   }
 
   if (!data) return null
@@ -43,17 +46,36 @@ export default function BandProposals({ myUserId }: { myUserId?: string }) {
           <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '16px' }}>
             <thead><tr><th style={th}>Department</th><th style={th}>Proposed by</th><th style={th}>Now</th><th style={th}>Proposed</th><th style={th}></th></tr></thead>
             <tbody>
-              {data.to_decide.map((p) => (
-                <tr key={p.id}>
+              {data.to_decide.map((p) => {
+                const open = rejecting?.id === p.id
+                const problem = open ? isGenuineNote(rejecting!.reason) : null
+                return (
+                <Fragment key={p.id}>
+                <tr>
                   <td style={td}>{p.department_name}</td><td style={td}>{p.proposed_by_name}</td>
                   <td style={td}>{p.current_green} / {p.current_amber}</td>
                   <td style={td}><strong>Green {'\u2265'} {p.band_green_min} {'\u00B7'} Amber {'\u2265'} {p.band_amber_min}</strong></td>
                   <td style={td}><span style={{ display: 'flex', gap: '6px' }}>
-                    <button type="button" style={btn(true)} onClick={() => run(() => decideBandProposal(p.id, 'approve'), 'Approved. The new bands apply from the next review cycle.')}>Approve</button>
-                    <button type="button" style={btn(false)} onClick={() => run(() => decideBandProposal(p.id, 'reject'), 'Rejected.')}>Reject</button>
+                    <button type="button" style={btn(true)} onClick={() => run(() => decideBandProposal(p.id, 'approve'), `Approved. ${p.proposed_by_name ?? 'The head'} has been told; the new bands apply from the next review cycle.`)}>Approve</button>
+                    <button type="button" style={btn(false)} onClick={() => setRejecting(open ? null : { id: p.id, reason: '' })}>{open ? 'Cancel' : 'Reject'}</button>
                   </span></td>
                 </tr>
-              ))}
+                {open && (
+                  <tr><td style={td} colSpan={5}>
+                    <label style={label} htmlFor={`rr-${p.id}`}>Reason for not approving (shown to {p.proposed_by_name ?? 'the head'})</label>
+                    <textarea id={`rr-${p.id}`} rows={3} maxLength={1000} style={{ ...input, width: '100%', resize: 'vertical' }}
+                      placeholder="e.g. Green at 80 is below the client SLA of 85 for this department; keep the current standard."
+                      value={rejecting!.reason} onChange={(e) => setRejecting({ id: p.id, reason: e.target.value })} />
+                    <div style={{ fontSize: '11px', marginTop: '4px', color: rejecting!.reason.trim() === '' ? 'var(--k-text-muted)' : problem ? 'var(--k-danger-text)' : 'var(--k-success-text)' }}>
+                      {rejecting!.reason.trim() === '' ? 'Explain what the bands should be measured against, so the head can propose again.' : problem ?? 'Reason looks good.'}
+                    </div>
+                    <button type="button" style={{ ...btn(false, !!problem), marginTop: '8px' }} disabled={!!problem}
+                      onClick={() => run(() => decideBandProposal(p.id, 'reject', rejecting!.reason.trim()), `Not approved. ${p.proposed_by_name ?? 'The head'} has been told, with your reason.`)}>Confirm reject</button>
+                  </td></tr>
+                )}
+                </Fragment>
+                )
+              })}
             </tbody>
           </table>
         </>
@@ -91,6 +113,9 @@ export default function BandProposals({ myUserId }: { myUserId?: string }) {
                 {p.status === 'pending' ? `with ${p.approver_name ?? 'your manager'}` : p.status}
               </span>
               {p.status === 'pending' && <button type="button" style={btn(false)} onClick={() => run(() => withdrawBandProposal(p.id), 'Withdrawn.')}>Withdraw</button>}
+              {p.status === 'rejected' && p.decision_reason && (
+                <span style={{ color: 'var(--k-text-muted)' }}>{p.decided_by_name ? `${p.decided_by_name}: ` : 'Reason: '}{p.decision_reason}</span>
+              )}
             </div>
           ))}
         </>

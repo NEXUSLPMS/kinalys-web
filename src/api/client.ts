@@ -1070,3 +1070,24 @@ export async function withdrawBandProposal(id: string) {
   const response = await apiClient.post(`/org-setup/band-proposals/${id}/withdraw`)
   return response.data
 }
+
+// -- Per-employee reopen of a closed review cycle (W7) --
+export async function getReopenOptions() {
+  const response = await apiClient.get('/reopen-requests/options')
+  return response.data as { cycles: Array<{ id: string; name: string }>; reports: Array<{ id: string; full_name: string }> }
+}
+
+export async function getReopenRequests() {
+  const response = await apiClient.get('/reopen-requests')
+  return response.data as { items: any[]; can_decide: boolean }
+}
+
+export async function requestReopen(cycleId: string, employeeId: string, reasonCategory: string, reason: string) {
+  const response = await apiClient.post(`/review-cycles/${cycleId}/reopen-requests`, { employee_id: employeeId, reason_category: reasonCategory, reason })
+  return response.data
+}
+
+export async function decideReopen(id: string, decision: 'approve' | 'reject', reason?: string) {
+  const response = await apiClient.post(`/reopen-requests/${id}/decide`, decision === 'reject' ? { decision, reason } : { decision })
+  return response.data
+}

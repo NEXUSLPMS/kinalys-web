@@ -29,7 +29,9 @@ export default function BandProposals({ myUserId }: { myUserId?: string }) {
   }
 
   if (!data) return null
-  if (!data.to_decide.length && !data.mine.length && !headOf.length) return null
+  // Stay visible while there is a result to show: approving the last proposal empties
+  // the list, and the confirmation must not vanish with it.
+  if (!data.to_decide.length && !data.mine.length && !headOf.length && !notice && !error) return null
   return (
     <div style={card}>
       {error && <div role="alert" style={alertBox('danger')}>{error}</div>}

@@ -93,6 +93,17 @@ test('band proposals: approver approves; head proposes', async () => {
   await waitFor(() => expect(proposeDepartmentBands).toHaveBeenCalledWith('d1', 80, 65))
 })
 
+test('band proposals: approving the last one still shows the confirmation', async () => {
+  (getBandProposals as jest.Mock)
+    .mockResolvedValueOnce({ to_decide: [{ id: 'p1', department_name: 'Sales', proposed_by_name: 'Ravi', current_green: 85, current_amber: 70, band_green_min: 80, band_amber_min: 60 }], mine: [] })
+    .mockResolvedValue({ to_decide: [], mine: [] })
+  ;(getOrgSetup as jest.Mock).mockResolvedValue(setup({ departments: [] }))
+  ;(decideBandProposal as jest.Mock).mockResolvedValue({})
+  render(<BandProposals myUserId="u9" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Approve' }))
+  expect(await screen.findByText(/Approved\. The new bands apply from the next review cycle\./)).toBeInTheDocument()
+})
+
 test('band proposals: renders nothing for someone with nothing to do', async () => {
   (getOrgSetup as jest.Mock).mockResolvedValue(setup({ departments: [] }))
   const { container } = render(<BandProposals myUserId="u9" />)

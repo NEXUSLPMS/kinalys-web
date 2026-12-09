@@ -21,6 +21,9 @@ interface ReviewCycle {
   manager_approval_day: number
   hr_approval_day: number
   kpis_live_day: number
+  // Stage C (W7): active cycles carry their submission deadline (last day open).
+  submission_deadline?: string
+  can_close?: boolean
 }
 
 const CYCLE_TYPES = [
@@ -144,9 +147,6 @@ export default function ReviewCycles() {
     }
   }
 
-  function fmtDate(d: string) {
-    return fmtDay(d) // start/end are DATE columns: shown as stored
-  }
 
   return (
     <div style={{ height: '100%', overflowY: 'auto' }}>
@@ -167,7 +167,7 @@ export default function ReviewCycles() {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '24px' }}>
           <div>
             <div className="k-page-title">🗓️ Review Cycles</div>
-            <div className="k-page-sub">Create and activate performance review cycles. Activation opens a cycle, assigns mandatory KPIs, and makes it the current cycle.</div>
+            <div className="k-page-sub">Create and activate performance review cycles. Activation opens a cycle, assigns mandatory KPIs, and makes it the current cycle. A cycle closes automatically after its submission deadline and the next draft cycle opens; nobody can close one earlier.</div>
           </div>
           <button className="k-btn k-btn-primary" onClick={openCreate} style={{ fontSize: '13px' }}>+ New Cycle</button>
         </div>
@@ -261,7 +261,16 @@ export default function ReviewCycles() {
                       </td>
                       <td style={{ padding: '12px 16px', color: 'var(--k-text-muted)', textTransform: 'capitalize' }}>{c.cycle_type.replace('_', '-')}</td>
                       <td style={{ padding: '12px 16px', color: 'var(--k-text-muted)', textTransform: 'uppercase' }}>{c.methodology}</td>
-                      <td style={{ padding: '12px 16px', color: 'var(--k-text-muted)' }}>{fmtDate(c.start_date)} → {fmtDate(c.end_date)}</td>
+                      <td style={{ padding: '12px 16px', color: 'var(--k-text-muted)' }}>
+                        {fmtDay(c.start_date)} {'\u2192'} {fmtDay(c.end_date)}
+                        {c.status === 'active' && c.submission_deadline && (
+                          <div style={{ fontSize: '11px', marginTop: '3px', color: c.can_close ? 'var(--k-warning-text)' : 'var(--k-text-muted)' }}>
+                            {c.can_close
+                              ? `Deadline passed (${fmtDay(c.submission_deadline)}): closes automatically tonight`
+                              : `Open for submissions until ${fmtDay(c.submission_deadline)}, then closes automatically`}
+                          </div>
+                        )}
+                      </td>
                       <td style={{ padding: '12px 16px' }}><span className={pill.className} style={pill.style}>{c.status}</span></td>
                       <td style={{ padding: '12px 16px', textAlign: 'right' }}>
                         {c.status === 'draft' && (

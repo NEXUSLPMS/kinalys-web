@@ -6,24 +6,26 @@ import Processes from '../components/pkt/Processes'
 import LockedAssessments from '../components/pkt/LockedAssessments'
 
 // PKT Engine (W3, PRD S11.6). Tabs by who you are:
-//   everyone              My tests (due now, practice, history)
 //   learning team         Question banks, Schedules & results, Locked assessments
 //   HR admin / super admin Processes, Schedules & results (read)
 //   manager               Locked assessments (their direct reports)
+//   everyone              My tests (due now, practice, history)
 
 type Tab = 'mine' | 'banks' | 'schedules' | 'processes' | 'locked'
 
 export default function PKTEngine({ role, isLearningTeam }: { role: string; isLearningTeam: boolean }) {
   const isHr = role === 'hr_admin' || role === 'super_admin'
   const isManager = ['manager', 'team_lead'].includes(role)
+  // In the order the work is done: processes (HR) -> questions -> schedule ->
+  // results / resets; an employee's own tests last for setup roles.
   const tabs: [Tab, string][] = [
-    ['mine', 'My tests'],
-    ...(isLearningTeam ? [['banks', 'Question banks'] as [Tab, string]] : []),
-    ...(isLearningTeam || isHr ? [['schedules', 'Schedules & results'] as [Tab, string]] : []),
-    ...(isHr ? [['processes', 'Processes'] as [Tab, string]] : []),
+    ...(isHr ? [['processes', '1. Processes'] as [Tab, string]] : []),
+    ...(isLearningTeam ? [['banks', `${isHr ? '2' : '1'}. Question banks`] as [Tab, string]] : []),
+    ...(isLearningTeam || isHr ? [['schedules', `${isHr && isLearningTeam ? '3' : '2'}. Schedules & results`] as [Tab, string]] : []),
     ...(isLearningTeam || isManager || isHr ? [['locked', 'Locked assessments'] as [Tab, string]] : []),
+    ['mine', 'My tests'],
   ]
-  const [tab, setTab] = useState<Tab>('mine')
+  const [tab, setTab] = useState<Tab>(isHr ? 'processes' : isLearningTeam ? 'banks' : 'mine')
 
   return (
     <div style={{ height: '100%', overflowY: 'auto' }}>

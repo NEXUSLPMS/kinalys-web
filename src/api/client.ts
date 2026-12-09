@@ -526,6 +526,11 @@ export interface StudioCourse {
 }
 export type StudioCourseInput = Partial<Pick<StudioCourse, 'title' | 'description' | 'category' | 'difficulty' | 'duration_hours' | 'is_mandatory'>>
 
+export async function getStudioCategories() {
+  const response = await apiClient.get('/lms/studio/categories')
+  return response.data as { categories: string[] }
+}
+
 export async function getStudioCourses() {
   const response = await apiClient.get('/lms/studio/courses')
   return response.data as { courses: StudioCourse[] }
@@ -736,8 +741,8 @@ export async function startEnrollmentAssessment(enrollmentId: string) {
   return response.data
 }
 
-export async function resetEnrollmentAssessment(enrollmentId: string) {
-  const response = await apiClient.post(`/lms/enrollments/${enrollmentId}/assessment/reset`)
+export async function resetEnrollmentAssessment(enrollmentId: string, attempts?: number) {
+  const response = await apiClient.post(`/lms/enrollments/${enrollmentId}/assessment/reset`, attempts ? { attempts } : {})
   return response.data
 }
 

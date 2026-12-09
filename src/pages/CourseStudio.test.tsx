@@ -5,6 +5,7 @@ import { getStudioCourses, createStudioCourse, getLmsCourses } from '../api/clie
 
 jest.mock('../api/client', () => ({
   getStudioCourses: jest.fn(),
+  getStudioCategories: jest.fn(() => Promise.resolve({ categories: [] })),
   createStudioCourse: jest.fn(),
   updateStudioCourse: jest.fn(),
   publishStudioCourse: jest.fn(),
@@ -24,8 +25,8 @@ test('a draft without content cannot be published; packages go on drafts', async
   render(<CourseStudio />)
   await screen.findByText('Fire Safety')
   expect(screen.getByText('Draft')).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Publish' })).toBeDisabled()
-  expect(screen.getByText('Add SCORM package (.zip)')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '5. Publish' })).toBeDisabled()
+  expect(screen.getByText('2. Add SCORM package (.zip)')).toBeInTheDocument()
 })
 
 test('the author must choose Mandatory or Optional before a draft is created', async () => {
@@ -50,4 +51,16 @@ test('catalogue shows the Mandatory badge only on mandatory courses, and no uplo
   await screen.findByText('Must do')
   expect(screen.getAllByText('Mandatory')).toHaveLength(1)
   expect(screen.queryByText(/SCORM package/)).toBeNull()
+})
+
+test('category: the organisation\'s saved categories are offered; a new one can be typed', async () => {
+  const api = require('../api/client')
+  api.getStudioCourses.mockResolvedValue({ courses: [] })
+  api.getStudioCategories.mockResolvedValue({ categories: ['Cloud Telephony'] })
+  render(<CourseStudio />)
+  fireEvent.click(await screen.findByRole('button', { name: 'New course' }))
+  const select = await screen.findByLabelText('Category')
+  await screen.findByRole('option', { name: 'Cloud Telephony' })
+  fireEvent.change(select, { target: { value: '__new' } })
+  expect(screen.getByPlaceholderText('New category name')).toBeInTheDocument()
 })

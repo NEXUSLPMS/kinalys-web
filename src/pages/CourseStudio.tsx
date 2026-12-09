@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  getStudioCourses, createStudioCourse, updateStudioCourse, publishStudioCourse, uploadScormPackage, getCourseSections,
+  getStudioCourses, getStudioCategories, createStudioCourse, updateStudioCourse, publishStudioCourse, uploadScormPackage, getCourseSections,
   StudioCourse, StudioCourseInput,
 } from '../api/client'
 import ScormPlayer, { ScormPlayerHandle, PreviewReport } from '../components/ScormPlayer'
@@ -145,11 +145,15 @@ export default function CourseStudio() {
   const [publishing, setPublishing] = useState<string | null>(null)
   const [previewing, setPreviewing] = useState<StudioCourse | null>(null)
   const [assessing, setAssessing] = useState<StudioCourse | null>(null)
+  const [orgCategories, setOrgCategories] = useState<string[]>([])
+  const [newCategory, setNewCategory] = useState(false)
 
   async function load() {
     try {
       const r = await getStudioCourses()
       setCourses(r.courses || [])
+      // Categories this organisation already uses: one typed once is offered next time.
+      getStudioCategories().then((c) => setOrgCategories(c.categories || [])).catch(() => {})
     } catch (e: any) {
       setError(e?.response?.status === 403
         ? 'Course Studio is for your Learning & Development / Training & Development team. Ask your HR admin for access.'
@@ -161,14 +165,14 @@ export default function CourseStudio() {
   useEffect(() => { load() }, [])
 
   function startNew() {
-    setForm(EMPTY); setEditing('new'); setError(null); setNotice(null)
+    setForm(EMPTY); setNewCategory(false); setEditing('new'); setError(null); setNotice(null)
   }
   function startEdit(c: StudioCourse) {
     setForm({
       title: c.title, description: c.description || '', category: c.category || '', difficulty: c.difficulty || 'beginner',
       duration_hours: String(c.duration_hours ?? 1), is_mandatory: c.is_mandatory ? 'yes' : 'no',
     })
-    setEditing(c.id); setError(null); setNotice(null)
+    setNewCategory(false); setEditing(c.id); setError(null); setNotice(null)
   }
 
   async function save() {
@@ -233,6 +237,11 @@ export default function CourseStudio() {
     }
   }
 
+  // The organisation's own categories first-class; the starter list fills gaps.
+  const categoryOptions = Array.from(new Map([...orgCategories, ...CATEGORY_SUGGESTIONS]
+    .map(c => [c.trim().toLowerCase(), c.trim()] as [string, string])).values())
+    .sort((a, b) => a.localeCompare(b))
+
   return (
     <div style={{ height: '100%', overflowY: 'auto' }}>
       <div className="k-page">
@@ -284,8 +293,20 @@ export default function CourseStudio() {
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px', marginBottom: '14px' }}>
               <div>
                 <label htmlFor="cs-cat" style={label}>Category</label>
-                <input id="cs-cat" list="cs-cat-list" style={input} maxLength={100} value={form.category} onChange={e => setForm({ ...form, category: e.target.value })} />
-                <datalist id="cs-cat-list">{CATEGORY_SUGGESTIONS.map(c => <option key={c} value={c} />)}</datalist>
+                {newCategory || (form.category && !categoryOptions.some(c => c.toLowerCase() === form.category.trim().toLowerCase())) ? (
+                  <div style={{ display: 'flex', gap: '6px' }}>
+                    <input id="cs-cat" style={input} maxLength={100} autoFocus={newCategory} placeholder="New category name" value={form.category}
+                      onChange={e => setForm({ ...form, category: e.target.value })} />
+                    <button type="button" style={btn(false)} onClick={() => { setNewCategory(false); setForm({ ...form, category: '' }) }}>Pick</button>
+                  </div>
+                ) : (
+                  <select id="cs-cat" style={input} value={categoryOptions.find(c => c.toLowerCase() === form.category.trim().toLowerCase()) ?? ''}
+                    onChange={e => { if (e.target.value === '__new') { setNewCategory(true); setForm({ ...form, category: '' }) } else setForm({ ...form, category: e.target.value }) }}>
+                    <option value="">No category</option>
+                    {categoryOptions.map(c => <option key={c} value={c}>{c}</option>)}
+                    <option value="__new">+ New category&hellip;</option>
+                  </select>
+                )}
               </div>
               <div>
                 <label htmlFor="cs-level" style={label}>Level</label>
@@ -351,18 +372,18 @@ export default function CourseStudio() {
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-                    <button type="button" onClick={() => startEdit(c)} disabled={!!editing} style={btn(false, !!editing)}>Edit details</button>
-                    {sections > 0 && (
-                      <button type="button" onClick={() => { setError(null); setNotice(null); setPreviewing(c) }} disabled={previewing?.id === c.id} style={btn(false, previewing?.id === c.id)}>Preview</button>
-                    )}
-                    <button type="button" onClick={() => { setError(null); setNotice(null); setAssessing(c) }} disabled={assessing?.id === c.id} style={btn(false, assessing?.id === c.id)}>Assessment</button>
+                    <button type="button" onClick={() => startEdit(c)} disabled={!!editing} style={btn(false, !!editing)}>1. Details</button>
                     {isDraft && (
                       <label style={{ ...btn(false, !!uploading), display: 'inline-block' }}>
-                        {busy ? `Uploading\u2026 ${uploading?.pct}%` : 'Add SCORM package (.zip)'}
+                        {busy ? `Uploading\u2026 ${uploading?.pct}%` : '2. Add SCORM package (.zip)'}
                         <input type="file" accept=".zip,application/zip" disabled={!!uploading} style={{ display: 'none' }}
                           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; upload(c, f) }} />
                       </label>
                     )}
+                    {sections > 0 && (
+                      <button type="button" onClick={() => { setError(null); setNotice(null); setPreviewing(c) }} disabled={previewing?.id === c.id} style={btn(false, previewing?.id === c.id)}>3. Preview</button>
+                    )}
+                    <button type="button" onClick={() => { setError(null); setNotice(null); setAssessing(c) }} disabled={assessing?.id === c.id} style={btn(false, assessing?.id === c.id)}>4. Assessment (optional)</button>
                     {isDraft && (confirmPublish === c.id ? (
                       <>
                         <span style={{ fontSize: '12px', color: 'var(--k-text-secondary)' }}>
@@ -376,7 +397,7 @@ export default function CourseStudio() {
                     ) : (
                       <button type="button" onClick={() => setConfirmPublish(c.id)} disabled={sections === 0}
                         title={sections === 0 ? 'Add content before publishing' : 'Preview it first to check every module completes'} style={btn(true, sections === 0)}>
-                        Publish
+                        5. Publish
                       </button>
                     ))}
                   </div>

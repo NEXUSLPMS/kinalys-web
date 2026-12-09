@@ -73,6 +73,6 @@ test('PKT Engine tabs follow the role: an employee sees only their own tests', a
 test('PKT Engine tabs: HR gets processes but not question banks', () => {
   (getMyPkt as jest.Mock).mockResolvedValue({ process_name: null, practice_available: false, assigned: [], history: [] })
   render(<PKTEngine role="hr_admin" isLearningTeam={false} />)
-  expect(screen.getByRole('tab', { name: 'Processes' })).toBeInTheDocument()
-  expect(screen.queryByRole('tab', { name: 'Question banks' })).toBeNull()
+  expect(screen.getByRole('tab', { name: '1. Processes' })).toBeInTheDocument()
+  expect(screen.queryByRole('tab', { name: /Question banks/ })).toBeNull()
 })

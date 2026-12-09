@@ -93,6 +93,47 @@ test('band proposals: approver approves; head proposes', async () => {
   await waitFor(() => expect(proposeDepartmentBands).toHaveBeenCalledWith('d1', 80, 65))
 })
 
+test('band proposals: approving the last one still shows the confirmation', async () => {
+  (getBandProposals as jest.Mock)
+    .mockResolvedValueOnce({ to_decide: [{ id: 'p1', department_name: 'Sales', proposed_by_name: 'Ravi', current_green: 85, current_amber: 70, band_green_min: 80, band_amber_min: 60 }], mine: [] })
+    .mockResolvedValue({ to_decide: [], mine: [] })
+  ;(getOrgSetup as jest.Mock).mockResolvedValue(setup({ departments: [] }))
+  ;(decideBandProposal as jest.Mock).mockResolvedValue({})
+  render(<BandProposals myUserId="u9" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Approve' }))
+  expect(await screen.findByText(/Approved\. Ravi has been told; the new bands apply from the next review cycle\./)).toBeInTheDocument()
+})
+
+test('band proposals: reject needs a genuine reason, which is sent with the decision', async () => {
+  (getBandProposals as jest.Mock)
+    .mockResolvedValueOnce({ to_decide: [{ id: 'p1', department_name: 'Sales', proposed_by_name: 'Ravi', current_green: 85, current_amber: 70, band_green_min: 80, band_amber_min: 60 }], mine: [] })
+    .mockResolvedValue({ to_decide: [], mine: [] })
+  ;(getOrgSetup as jest.Mock).mockResolvedValue(setup({ departments: [] }))
+  ;(decideBandProposal as jest.Mock).mockResolvedValue({})
+  render(<BandProposals myUserId="u9" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Reject' }))
+  const box = screen.getByLabelText(/Reason for not approving/)
+  const confirm = screen.getByRole('button', { name: 'Confirm reject' })
+  expect(confirm).toBeDisabled()
+  fireEvent.change(box, { target: { value: 'asdf asdf qwerty zxcv test' } })
+  expect(confirm).toBeDisabled()
+  expect(screen.getByText(/placeholder text/)).toBeInTheDocument()
+  const why = 'Green at 80 is below the client SLA of 85 for this department.'
+  fireEvent.change(box, { target: { value: why } })
+  expect(confirm).toBeEnabled()
+  fireEvent.click(confirm)
+  await waitFor(() => expect(decideBandProposal).toHaveBeenCalledWith('p1', 'reject', why))
+  expect(await screen.findByText(/Ravi has been told, with your reason/)).toBeInTheDocument()
+})
+
+test('band proposals: the head sees why a proposal was not approved', async () => {
+  (getBandProposals as jest.Mock).mockResolvedValue({ to_decide: [], mine: [
+    { id: 'p2', department_name: 'Ops', band_green_min: 80, band_amber_min: 65, status: 'rejected', decided_by_name: 'Chaitali Wayakule', decision_reason: 'Keep 85 until the client SLA changes.' }] })
+  ;(getOrgSetup as jest.Mock).mockResolvedValue(setup({ departments: [] }))
+  render(<BandProposals myUserId="u9" />)
+  expect(await screen.findByText(/Chaitali Wayakule: Keep 85 until the client SLA changes\./)).toBeInTheDocument()
+})
+
 test('band proposals: renders nothing for someone with nothing to do', async () => {
   (getOrgSetup as jest.Mock).mockResolvedValue(setup({ departments: [] }))
   const { container } = render(<BandProposals myUserId="u9" />)

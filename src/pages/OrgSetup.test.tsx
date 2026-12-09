@@ -89,8 +89,42 @@ test('band proposals: approver approves; head proposes', async () => {
   await waitFor(() => expect(decideBandProposal).toHaveBeenCalledWith('p1', 'approve'))
   fireEvent.change(await screen.findByLabelText('Green from'), { target: { value: '80' } })
   fireEvent.change(screen.getByLabelText('Amber from'), { target: { value: '65' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Propose' }))
-  await waitFor(() => expect(proposeDepartmentBands).toHaveBeenCalledWith('d1', 80, 65))
+  const propose = screen.getByRole('button', { name: 'Propose' })
+  expect(propose).toBeDisabled()   // no reason yet
+  const why = 'The client SLA moved to 80 this quarter, so green should align with the new standard.'
+  fireEvent.change(screen.getByLabelText(/Why these bands/), { target: { value: why } })
+  expect(propose).toBeEnabled()
+  fireEvent.click(propose)
+  await waitFor(() => expect(proposeDepartmentBands).toHaveBeenCalledWith('d1', 80, 65, why))
+})
+
+test('band proposals: proposing the current bands is blocked with a clear message', async () => {
+  (getBandProposals as jest.Mock).mockResolvedValue({ to_decide: [], mine: [] })
+  ;(getOrgSetup as jest.Mock).mockResolvedValue(setup())   // org 85/70, no department override
+  render(<BandProposals myUserId="u1" />)
+  fireEvent.change(await screen.findByLabelText(/Why these bands/), { target: { value: 'The client SLA moved this quarter, so green should align with the new standard.' } })
+  expect(screen.getByRole('button', { name: 'Propose' })).toBeDisabled()
+  expect(screen.getByText(/These are the current bands \(green from 85, amber from 70\)/)).toBeInTheDocument()
+})
+
+test('band proposals: the approver sees the head\'s reason and the impact preview', async () => {
+  (getBandProposals as jest.Mock).mockResolvedValue({ to_decide: [{ id: 'p1', department_name: 'Sales', proposed_by_name: 'Ravi', current_green: 85, current_amber: 70,
+    band_green_min: 80, band_amber_min: 65, proposal_reason: 'Client SLA is 80 for this account.',
+    impact: { cycle_name: 'Q2 2026', scored: 11, current: { green: 6, amber: 3, red: 2 }, proposed: { green: 8, amber: 2, red: 1 } } }], mine: [] })
+  ;(getOrgSetup as jest.Mock).mockResolvedValue(setup({ departments: [] }))
+  render(<BandProposals myUserId="u9" />)
+  expect(await screen.findByText(/Client SLA is 80 for this account\./)).toBeInTheDocument()
+  expect(screen.getByText(/Impact preview .* Q2 2026, 11 people scored/)).toBeInTheDocument()
+  expect(screen.getByText('6 green')).toBeInTheDocument()
+  expect(screen.getByText('8 green')).toBeInTheDocument()
+})
+
+test('band proposals: no closed cycle -> an honest "no scores yet" preview', async () => {
+  (getBandProposals as jest.Mock).mockResolvedValue({ to_decide: [{ id: 'p1', department_name: 'Sales', proposed_by_name: 'Ravi', current_green: 85, current_amber: 70,
+    band_green_min: 80, band_amber_min: 65, proposal_reason: 'Client SLA is 80 for this account.', impact: null }], mine: [] })
+  ;(getOrgSetup as jest.Mock).mockResolvedValue(setup({ departments: [] }))
+  render(<BandProposals myUserId="u9" />)
+  expect(await screen.findByText(/no completed review cycle yet/)).toBeInTheDocument()
 })
 
 test('band proposals: approving the last one still shows the confirmation', async () => {

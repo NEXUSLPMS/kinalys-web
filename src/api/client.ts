@@ -1051,8 +1051,8 @@ export async function updateDesignation(id: string, data: Record<string, any>) {
   return response.data
 }
 
-export async function proposeDepartmentBands(departmentId: string, green: number, amber: number) {
-  const response = await apiClient.post(`/org-setup/departments/${departmentId}/band-proposals`, { band_green_min: green, band_amber_min: amber })
+export async function proposeDepartmentBands(departmentId: string, green: number, amber: number, reason: string) {
+  const response = await apiClient.post(`/org-setup/departments/${departmentId}/band-proposals`, { band_green_min: green, band_amber_min: amber, reason })
   return response.data
 }
 

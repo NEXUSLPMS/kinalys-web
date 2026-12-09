@@ -10,7 +10,8 @@ import { isGenuineNote } from '../utils/genuineNote'
 export default function BandProposals({ myUserId }: { myUserId?: string }) {
   const [data, setData] = useState<{ to_decide: any[]; mine: any[] } | null>(null)
   const [headOf, setHeadOf] = useState<any[]>([])
-  const [form, setForm] = useState<Record<string, { g: string; a: string }>>({})
+  const [form, setForm] = useState<Record<string, { g: string; a: string; r: string }>>({})
+  const [orgBands, setOrgBands] = useState<{ green: number; amber: number }>({ green: 85, amber: 70 })
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   // Rejecting needs a reason the head can act on; it is checked here and again by the API.
@@ -22,6 +23,7 @@ export default function BandProposals({ myUserId }: { myUserId?: string }) {
       setData(await getBandProposals())
       if (myUserId) {
         const o = await getOrgSetup()
+        if (o.settings) setOrgBands({ green: Number(o.settings.band_green_min), amber: Number(o.settings.band_amber_min) })
         setHeadOf((o.departments || []).filter((d: any) => d.head_user_id === myUserId && d.is_active))
       }
     } catch (e) { setError(errText(e, 'Could not load band proposals.')) }
@@ -54,12 +56,16 @@ export default function BandProposals({ myUserId }: { myUserId?: string }) {
                 <tr>
                   <td style={td}>{p.department_name}</td><td style={td}>{p.proposed_by_name}</td>
                   <td style={td}>{p.current_green} / {p.current_amber}</td>
-                  <td style={td}><strong>Green {'\u2265'} {p.band_green_min} {'\u00B7'} Amber {'\u2265'} {p.band_amber_min}</strong></td>
+                  <td style={td}>
+                    <strong>Green {'\u2265'} {p.band_green_min} {'\u00B7'} Amber {'\u2265'} {p.band_amber_min}</strong>
+                    {p.proposal_reason && <div style={{ fontSize: '12px', color: 'var(--k-text-muted)', marginTop: '4px' }}>{'\u201C'}{p.proposal_reason}{'\u201D'}</div>}
+                  </td>
                   <td style={td}><span style={{ display: 'flex', gap: '6px' }}>
                     <button type="button" style={btn(true)} onClick={() => run(() => decideBandProposal(p.id, 'approve'), `Approved. ${p.proposed_by_name ?? 'The head'} has been told; the new bands apply from the next review cycle.`)}>Approve</button>
                     <button type="button" style={btn(false)} onClick={() => setRejecting(open ? null : { id: p.id, reason: '' })}>{open ? 'Cancel' : 'Reject'}</button>
                   </span></td>
                 </tr>
+                <tr><td style={td} colSpan={5}><Impact impact={p.impact} /></td></tr>
                 {open && (
                   <tr><td style={td} colSpan={5}>
                     <label style={label} htmlFor={`rr-${p.id}`}>Reason for not approving (shown to {p.proposed_by_name ?? 'the head'})</label>
@@ -86,17 +92,36 @@ export default function BandProposals({ myUserId }: { myUserId?: string }) {
           <div style={{ fontSize: '14px', fontWeight: 700, marginBottom: '4px' }}>Your department&rsquo;s bands</div>
           <div style={{ fontSize: '12px', color: 'var(--k-text-muted)', marginBottom: '10px' }}>Propose bands that fit what your department is measured on. Your manager approves them; they apply from the next review cycle.</div>
           {headOf.map((d) => {
-            const f = form[d.id] ?? { g: String(d.band_green_min ?? ''), a: String(d.band_amber_min ?? '') }
-            const valid = Number(f.g) > Number(f.a) && Number(f.a) >= 1 && Number(f.g) <= 100
+            const cur = { green: d.band_green_min ?? orgBands.green, amber: d.band_amber_min ?? orgBands.amber }
+            const f = form[d.id] ?? { g: String(cur.green), a: String(cur.amber), r: '' }
+            const numbersOk = Number(f.g) > Number(f.a) && Number(f.a) >= 1 && Number(f.g) <= 100
+            const same = Number(f.g) === Number(cur.green) && Number(f.a) === Number(cur.amber)
+            const reasonProblem = isGenuineNote(f.r)
+            const valid = numbersOk && !same && !reasonProblem
             return (
-              <div key={d.id} style={{ display: 'flex', gap: '10px', alignItems: 'end', flexWrap: 'wrap', marginBottom: '10px' }}>
+              <div key={d.id} style={{ marginBottom: '14px' }}>
+              <div style={{ display: 'flex', gap: '10px', alignItems: 'end', flexWrap: 'wrap', marginBottom: '6px' }}>
                 <div style={{ minWidth: '160px', fontSize: '13px', fontWeight: 600, paddingBottom: '8px' }}>{d.name}</div>
                 <div><label style={label} htmlFor={`pg-${d.id}`}>Green from</label><input id={`pg-${d.id}`} type="number" style={{ ...input, width: '100px' }} value={f.g} onChange={(e) => setForm({ ...form, [d.id]: { ...f, g: e.target.value } })} /></div>
                 <div><label style={label} htmlFor={`pa-${d.id}`}>Amber from</label><input id={`pa-${d.id}`} type="number" style={{ ...input, width: '100px' }} value={f.a} onChange={(e) => setForm({ ...form, [d.id]: { ...f, a: e.target.value } })} /></div>
                 <button type="button" style={btn(true, !valid || !!d.pending_proposal)} disabled={!valid || !!d.pending_proposal}
-                  onClick={() => run(() => proposeDepartmentBands(d.id, Number(f.g), Number(f.a)), 'Sent to your manager for approval.')}>
+                  onClick={() => run(() => proposeDepartmentBands(d.id, Number(f.g), Number(f.a), f.r.trim()), 'Sent to your manager for approval, with your reason.')}>
                   {d.pending_proposal ? 'Waiting for approval' : 'Propose'}
                 </button>
+              </div>
+              {!d.pending_proposal && (
+                <>
+                  <label style={label} htmlFor={`pr-${d.id}`}>Why these bands (shown to your manager)</label>
+                  <textarea id={`pr-${d.id}`} rows={2} maxLength={1000} style={{ ...input, width: '100%', resize: 'vertical' }}
+                    placeholder="e.g. The client SLA moved to 85 this quarter, so green should align with the new standard."
+                    value={f.r} onChange={(e) => setForm({ ...form, [d.id]: { ...f, r: e.target.value } })} />
+                  <div style={{ fontSize: '11px', marginTop: '4px', color: same || (f.r.trim() && reasonProblem) ? 'var(--k-danger-text)' : f.r.trim() ? 'var(--k-success-text)' : 'var(--k-text-muted)' }}>
+                    {same ? `These are the current bands (green from ${cur.green}, amber from ${cur.amber}). Change at least one number.`
+                      : !f.r.trim() ? 'Say what the bands are measured against (client SLA, targets, standards), so your manager can decide.'
+                      : reasonProblem ?? 'Reason looks good.'}
+                  </div>
+                </>
+              )}
               </div>
             )
           })}
@@ -113,6 +138,7 @@ export default function BandProposals({ myUserId }: { myUserId?: string }) {
                 {p.status === 'pending' ? `with ${p.approver_name ?? 'your manager'}` : p.status}
               </span>
               {p.status === 'pending' && <button type="button" style={btn(false)} onClick={() => run(() => withdrawBandProposal(p.id), 'Withdrawn.')}>Withdraw</button>}
+              {p.proposal_reason && p.status === 'pending' && <span style={{ color: 'var(--k-text-muted)' }}>{'\u201C'}{p.proposal_reason}{'\u201D'}</span>}
               {p.status === 'rejected' && p.decision_reason && (
                 <span style={{ color: 'var(--k-text-muted)' }}>{p.decided_by_name ? `${p.decided_by_name}: ` : 'Reason: '}{p.decision_reason}</span>
               )}
@@ -120,6 +146,29 @@ export default function BandProposals({ myUserId }: { myUserId?: string }) {
           ))}
         </>
       )}
+    </div>
+  )
+}
+
+// Impact preview for the approver: the last closed cycle's stored scores of the
+// department's people now, coloured under the current vs the proposed bands.
+function Impact({ impact }: { impact: any }) {
+  const box = { fontSize: '12px', color: 'var(--k-text-muted)' }
+  if (!impact) return <div style={box}>Impact preview: no completed review cycle yet, so there are no scores to compare.</div>
+  if (!impact.scored) return <div style={box}>Impact preview: nobody in this department has a score in {impact.cycle_name}.</div>
+  const row = (label: string, c: { green: number; amber: number; red: number }) => (
+    <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+      <span style={{ minWidth: '120px' }}>{label}</span>
+      <span style={{ color: 'var(--k-success-text)' }}>{c.green} green</span>
+      <span style={{ color: 'var(--k-warning-text)' }}>{c.amber} amber</span>
+      <span style={{ color: 'var(--k-danger-text)' }}>{c.red} red</span>
+    </div>
+  )
+  return (
+    <div style={{ ...box, display: 'grid', gap: '2px' }}>
+      <div style={{ fontWeight: 600 }}>Impact preview {'\u00B7'} {impact.cycle_name}, {impact.scored} {impact.scored === 1 ? 'person' : 'people'} scored</div>
+      {row('Current bands', impact.current)}
+      {row('Proposed bands', impact.proposed)}
     </div>
   )
 }

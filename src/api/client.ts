@@ -340,6 +340,12 @@ export async function proposeKpi(data: Record<string, any>) {
   return response.data
 }
 
+// A new joiner's KPI decision (the joiner's manager, within 10 days of the hand-over).
+export async function decideJoinerKpis(userId: string, choice: 'now' | 'next_quarter') {
+  const response = await apiClient.post(`/kpi/joiners/${userId}/decision`, { choice })
+  return response.data
+}
+
 export async function reviewKpi(id: string, action: string, reason?: string, exceptionReason?: string) {
   const body: Record<string, string> = { action }
   if (reason) body.reason = reason
@@ -348,10 +354,11 @@ export async function reviewKpi(id: string, action: string, reason?: string, exc
   return response.data
 }
 
-// W7b: the caller's KPI approval queue (manager step for their tree, or the HR step).
+// The caller's KPI approval queue: proposals where the caller is the proposer's
+// manager (HR: no manager above the proposer, or overdue items as an exception).
 export async function getKpiApprovals() {
   const response = await apiClient.get('/kpi/approvals')
-  return response.data as { items: any[]; step: 'manager_approval' | 'hr_approval' | null; exception_allowed?: boolean }
+  return response.data as { items: any[]; step: 'approval'; exception_allowed?: boolean }
 }
 export async function getKbCategories() {
   const response = await apiClient.get('/kb/categories')

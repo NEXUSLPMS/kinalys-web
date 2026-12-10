@@ -18,7 +18,7 @@ test('Stage C: an active cycle shows its submission deadline and that it closes 
   ] })
   render(<ReviewCycles />)
   expect(await screen.findByText(/Results due by 7 Jan 2027, then the cycle closes automatically/)).toBeInTheDocument()
-  expect(screen.getByText(/KPI setting: proposals close 9 Oct 2026, manager approvals 11 Oct 2026, HR approvals 14 Oct 2026 \(closed: HR exceptions only\)/)).toBeInTheDocument()
+  expect(screen.getByText(/KPI setting: proposals close 9 Oct 2026, approvals close 11 Oct 2026, templates by 14 Oct 2026 \(closed: HR exceptions only\)/)).toBeInTheDocument()
   expect(screen.getByText(/Results deadline passed \(7 Oct 2026\): closes automatically tonight/)).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /close/i })).toBeNull()
   // Drafts: one past its start date cannot start; a future one can be started early.

@@ -9,7 +9,7 @@ const row = (o: any = {}) => ({ id: 'k1', name: 'Quality', weight_pct: 20, targe
   proposal_reason: 'Quality is the main gap from the last review.', closes_on: '2027-01-11', window_open: true, ...o })
 
 test('manager: sees the proposal and its reason; approves inside the window', async () => {
-  (getKpiApprovals as jest.Mock).mockResolvedValue({ step: 'manager_approval', exception_allowed: false, items: [row()] })
+  (getKpiApprovals as jest.Mock).mockResolvedValue({ step: 'approval', exception_allowed: false, items: [row()] })
   ;(reviewKpi as jest.Mock).mockResolvedValue({})
   render(<KpiApprovals />)
   expect(await screen.findByText(/Quality is the main gap/)).toBeInTheDocument()
@@ -20,14 +20,14 @@ test('manager: sees the proposal and its reason; approves inside the window', as
 })
 
 test('manager: after the window the actions are gone and it says to ask HR', async () => {
-  (getKpiApprovals as jest.Mock).mockResolvedValue({ step: 'manager_approval', exception_allowed: false, items: [row({ window_open: false })] })
+  (getKpiApprovals as jest.Mock).mockResolvedValue({ step: 'approval', exception_allowed: false, items: [row({ window_open: false })] })
   render(<KpiApprovals />)
   expect(await screen.findByText(/Closed 11 Jan 2027: ask HR/)).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
 })
 
-test('HR: after the window an exception reason is required before confirming; send back needs what should change', async () => {
-  (getKpiApprovals as jest.Mock).mockResolvedValue({ step: 'hr_approval', exception_allowed: true, items: [row({ window_open: false })] })
+test('HR: an overdue item needs an exception reason before confirming', async () => {
+  (getKpiApprovals as jest.Mock).mockResolvedValue({ step: 'approval', exception_allowed: true, items: [row({ window_open: false, as_exception: true })] })
   ;(reviewKpi as jest.Mock).mockResolvedValue({})
   render(<KpiApprovals />)
   fireEvent.click(await screen.findByRole('button', { name: 'Approve' }))
@@ -41,8 +41,28 @@ test('HR: after the window an exception reason is required before confirming; se
 })
 
 test('renders nothing when there is nothing to approve', async () => {
-  (getKpiApprovals as jest.Mock).mockResolvedValue({ step: null, items: [] })
+  (getKpiApprovals as jest.Mock).mockResolvedValue({ step: 'approval', items: [] })
   const { container } = render(<KpiApprovals />)
   await waitFor(() => expect(getKpiApprovals).toHaveBeenCalled())
   expect(container).toBeEmptyDOMElement()
+})
+
+test('no send back: reject needs a reason or what to change; the proposer is named', async () => {
+  (getKpiApprovals as jest.Mock).mockResolvedValue({ step: 'approval', exception_allowed: false, items: [row({ proposed_by_name: 'Ravi TL' })] })
+  ;(reviewKpi as jest.Mock).mockResolvedValue({})
+  render(<KpiApprovals />)
+  expect(await screen.findByText('proposed by Ravi TL')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Send back' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Reject' }))
+  const confirm = screen.getByRole('button', { name: 'Confirm reject' })
+  expect(confirm).toBeDisabled()
+  fireEvent.change(screen.getByLabelText(/what should change \(shown to Ravi TL\)/), { target: { value: 'Target should be 95, not 90.' } })
+  fireEvent.click(confirm)
+  await waitFor(() => expect(reviewKpi).toHaveBeenCalledWith('k1', 'reject', 'Target should be 95, not 90.', undefined))
+})
+
+test('HR fallback rows say why HR approves', async () => {
+  (getKpiApprovals as jest.Mock).mockResolvedValue({ step: 'approval', exception_allowed: true, items: [row({ hr_approves: true })] })
+  render(<KpiApprovals />)
+  expect(await screen.findByText(/no manager above the proposer: HR approves/)).toBeInTheDocument()
 })

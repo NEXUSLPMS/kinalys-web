@@ -96,6 +96,9 @@ export default function Scorecard({ onNavigate }: { onNavigate?: () => void }) {
   const [saving, setSaving] = useState(false)
   const [showProposeModal, setShowProposeModal] = useState(false)
   const [exNeeded, setExNeeded] = useState<string | null>(null)
+  // W7b: propose for a team member (manager / HR), and the team cycle's proposal window.
+  const [proposeFor, setProposeFor] = useState<TeamMember | null>(null)
+  const [teamWindow, setTeamWindow] = useState<{ open: boolean; exception: boolean; closes: string | null; cycleId: string | null }>({ open: false, exception: false, closes: null, cycleId: null })
   const [exReason, setExReason] = useState('')
   const [proposing, setProposing] = useState(false)
   const [proposeForm, setProposeForm] = useState({
@@ -129,6 +132,7 @@ export default function Scorecard({ onNavigate }: { onNavigate?: () => void }) {
       try {
         const teamData = await getTeamScorecards()
         setTeamMembers(teamData.team || [])
+        setTeamWindow({ open: !!teamData.proposal_window_open, exception: !!teamData.proposal_exception_allowed, closes: teamData.proposals_close ?? null, cycleId: teamData.cycle_id ?? null })
         setIsManager(true)
       } catch {
         setIsManager(false)
@@ -154,6 +158,7 @@ export default function Scorecard({ onNavigate }: { onNavigate?: () => void }) {
     try {
       const data = await getTeamScorecards(selectedCycle)
       setTeamMembers(data.team || [])
+      setTeamWindow({ open: !!data.proposal_window_open, exception: !!data.proposal_exception_allowed, closes: data.proposals_close ?? null, cycleId: data.cycle_id ?? null })
     } catch (err: any) {
       setError(err.message)
     } finally {
@@ -199,12 +204,14 @@ async function submitProposal() {
       if (exNeeded && !exceptionReady(exReason)) { setProposing(false); return }
       await proposeKpi({
         ...proposeForm,
-        review_cycle_id: myScorecard?.cycle?.id,
+        ...(proposeFor ? { user_id: proposeFor.id } : {}),
+        review_cycle_id: proposeFor ? (teamWindow.cycleId ?? selectedCycle) : myScorecard?.cycle?.id,
         target_value: parseFloat(proposeForm.target_value),
         ...(exNeeded ? { exception_reason: exReason.trim() } : {}),
       })
       setExNeeded(null); setExReason('')
       setShowProposeModal(false)
+      if (proposeFor) { setProposeFor(null); await loadTeam() }
       setProposeForm({ name: '', description: '', weight_pct: 10, metric_type: 'percentage', target_value: '', notes: '' })
       await loadMyScorecard()
     } catch (err: any) {
@@ -275,14 +282,16 @@ async function submitProposal() {
         {view === 'my' && (
           <>
           {/* Proposal window banner */}
-            {myScorecard?.proposal_window_open && (
+            {(myScorecard?.proposal_window_open || myScorecard?.proposal_exception_allowed) && (
               <div style={{ background: 'var(--k-brand-faint)', border: '1px solid var(--k-brand-primary)', borderRadius: 'var(--k-radius-md)', padding: '14px 20px', marginBottom: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
                   <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--k-brand-primary)', marginBottom: '2px' }}>
-                    KPI Proposal Window Open — Day {myScorecard.day_of_cycle} of cycle
+                    {myScorecard.proposal_window_open ? `KPI Proposal Window Open \u2014 Day ${myScorecard.day_of_cycle} of cycle` : `KPI proposals closed on ${myScorecard.proposals_close}`}
                   </div>
                   <div style={{ fontSize: '12px', color: 'var(--k-text-muted)' }}>
-                    {myScorecard.days_until_cutoff} day{myScorecard.days_until_cutoff !== 1 ? 's' : ''} remaining to propose additional KPIs · Proposals go to your manager for review
+                    {myScorecard.proposal_window_open
+                      ? `${myScorecard.days_until_cutoff} day${myScorecard.days_until_cutoff !== 1 ? 's' : ''} remaining to propose additional KPIs \u00B7 Proposals go to your manager for review`
+                      : 'As HR you can still add one as an exception, with a reason.'}
                   </div>
                 </div>
                 <button
@@ -527,65 +536,67 @@ async function submitProposal() {
                 </div>
               </div>
             )}
-            {/* Propose KPI Modal */}
-            {showProposeModal && (
-              <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
-                <div style={{ background: 'var(--k-bg-surface)', borderRadius: 'var(--k-radius-lg)', padding: '28px', width: '520px', maxWidth: '90vw', boxShadow: 'var(--k-shadow-lg)', maxHeight: '90vh', overflowY: 'auto' }}>
-                  <div style={{ fontSize: '16px', fontWeight: 700, color: 'var(--k-text-primary)', marginBottom: '6px' }}>Propose a KPI</div>
-                  <div style={{ fontSize: '12px', color: 'var(--k-text-muted)', marginBottom: '20px' }}>Your proposal will be sent to your manager for review, then to HR Admin for final approval.</div>
+          </>
+        )}
 
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                    <div>
-                      <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--k-text-muted)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '6px' }}>KPI Name *</div>
-                      <input value={proposeForm.name} onChange={e => setProposeForm(p => ({ ...p, name: e.target.value }))} placeholder="e.g. Customer Retention Rate" autoFocus style={{ width: '100%', fontSize: '13px', padding: '8px 12px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-input)', background: 'var(--k-bg-input)', color: 'var(--k-text-primary)', fontFamily: 'var(--k-font-sans)' }} />
-                    </div>
+        {/* Propose KPI modal: shared by My Scorecard and Team (W7b) */}
+        {showProposeModal && (
+          <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
+            <div style={{ background: 'var(--k-bg-surface)', borderRadius: 'var(--k-radius-lg)', padding: '28px', width: '520px', maxWidth: '90vw', boxShadow: 'var(--k-shadow-lg)', maxHeight: '90vh', overflowY: 'auto' }}>
+              <div style={{ fontSize: '16px', fontWeight: 700, color: 'var(--k-text-primary)', marginBottom: '6px' }}>Propose a KPI</div>
+              <div style={{ fontSize: '12px', color: 'var(--k-text-muted)', marginBottom: '20px' }}>Your proposal will be sent to your manager for review, then to HR Admin for final approval.</div>
 
-                    <div>
-                      <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--k-text-muted)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '6px' }}>Description</div>
-                      <textarea value={proposeForm.description} onChange={e => setProposeForm(p => ({ ...p, description: e.target.value }))} placeholder="What does this KPI measure and why is it relevant to your role?" rows={2} style={{ width: '100%', fontSize: '13px', padding: '8px 12px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-input)', background: 'var(--k-bg-input)', color: 'var(--k-text-primary)', fontFamily: 'var(--k-font-sans)', resize: 'vertical' }} />
-                    </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                {proposeFor && <div style={{ fontSize: '13px', color: 'var(--k-text-secondary)' }}>For <strong>{proposeFor.full_name}</strong> {'\u00B7'} goes to HR for approval</div>}
+                <div>
+                  <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--k-text-muted)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '6px' }}>KPI Name *</div>
+                  <input value={proposeForm.name} onChange={e => setProposeForm(p => ({ ...p, name: e.target.value }))} placeholder="e.g. Customer Retention Rate" autoFocus style={{ width: '100%', fontSize: '13px', padding: '8px 12px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-input)', background: 'var(--k-bg-input)', color: 'var(--k-text-primary)', fontFamily: 'var(--k-font-sans)' }} />
+                </div>
 
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                      <div>
-                        <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--k-text-muted)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '6px' }}>Metric Type *</div>
-                        <select value={proposeForm.metric_type} onChange={e => setProposeForm(p => ({ ...p, metric_type: e.target.value }))} style={{ width: '100%', fontSize: '13px', padding: '8px 12px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-input)', background: 'var(--k-bg-input)', color: 'var(--k-text-primary)', fontFamily: 'var(--k-font-sans)', cursor: 'pointer' }}>
-                          <option value="percentage">Percentage (%)</option>
-                          <option value="numeric">Numeric</option>
-                          <option value="boolean">Boolean (Yes/No)</option>
-                          <option value="rating">Rating (1-5)</option>
-                        </select>
-                      </div>
-                      <div>
-                        <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--k-text-muted)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '6px' }}>Target Value *</div>
-                        <input type="number" value={proposeForm.target_value} onChange={e => setProposeForm(p => ({ ...p, target_value: e.target.value }))} placeholder="e.g. 90" style={{ width: '100%', fontSize: '13px', padding: '8px 12px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-input)', background: 'var(--k-bg-input)', color: 'var(--k-text-primary)', fontFamily: 'var(--k-font-sans)' }} />
-                      </div>
-                    </div>
+                <div>
+                  <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--k-text-muted)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '6px' }}>Description</div>
+                  <textarea value={proposeForm.description} onChange={e => setProposeForm(p => ({ ...p, description: e.target.value }))} placeholder="What does this KPI measure and why is it relevant to your role?" rows={2} style={{ width: '100%', fontSize: '13px', padding: '8px 12px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-input)', background: 'var(--k-bg-input)', color: 'var(--k-text-primary)', fontFamily: 'var(--k-font-sans)', resize: 'vertical' }} />
+                </div>
 
-                    <div>
-                      <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--k-text-muted)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '6px' }}>Proposed Weight: {proposeForm.weight_pct}%</div>
-                      <input type="range" min={5} max={30} step={5} value={proposeForm.weight_pct} onChange={e => setProposeForm(p => ({ ...p, weight_pct: parseInt(e.target.value) }))} style={{ width: '100%', accentColor: 'var(--k-brand-primary)' }} />
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--k-text-muted)', marginTop: '4px' }}>
-                        <span>5%</span><span>Your manager may adjust this</span><span>30%</span>
-                      </div>
-                    </div>
-
-                    <div>
-                      <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--k-danger-text)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '6px' }}>Reason for Proposal * — mandatory</div>
-                      <textarea value={proposeForm.notes} onChange={e => setProposeForm(p => ({ ...p, notes: e.target.value }))} placeholder="Why should this KPI be added to your scorecard this cycle?" rows={2} style={{ width: '100%', fontSize: '13px', padding: '8px 12px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-input)', background: 'var(--k-bg-input)', color: 'var(--k-text-primary)', fontFamily: 'var(--k-font-sans)', resize: 'vertical' }} />
-                    </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                  <div>
+                    <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--k-text-muted)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '6px' }}>Metric Type *</div>
+                    <select value={proposeForm.metric_type} onChange={e => setProposeForm(p => ({ ...p, metric_type: e.target.value }))} style={{ width: '100%', fontSize: '13px', padding: '8px 12px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-input)', background: 'var(--k-bg-input)', color: 'var(--k-text-primary)', fontFamily: 'var(--k-font-sans)', cursor: 'pointer' }}>
+                      <option value="percentage">Percentage (%)</option>
+                      <option value="numeric">Numeric</option>
+                      <option value="boolean">Boolean (Yes/No)</option>
+                      <option value="rating">Rating (1-5)</option>
+                    </select>
                   </div>
-
-                  {exNeeded && <ExceptionReason message={exNeeded} value={exReason} onChange={setExReason} />}
-                  <div style={{ display: 'flex', gap: '10px', marginTop: '24px' }}>
-                    <button className="k-btn k-btn-primary" onClick={submitProposal} disabled={proposing || (!!exNeeded && !exceptionReady(exReason))} style={{ flex: 1, justifyContent: 'center' }}>
-                      {proposing ? 'Submitting...' : 'Submit Proposal'}
-                    </button>
-                    <button className="k-btn k-btn-secondary" onClick={() => { setShowProposeModal(false); setError(null); setExNeeded(null); setExReason('') }} style={{ flex: 1, justifyContent: 'center' }}>Cancel</button>
+                  <div>
+                    <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--k-text-muted)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '6px' }}>Target Value *</div>
+                    <input type="number" value={proposeForm.target_value} onChange={e => setProposeForm(p => ({ ...p, target_value: e.target.value }))} placeholder="e.g. 90" style={{ width: '100%', fontSize: '13px', padding: '8px 12px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-input)', background: 'var(--k-bg-input)', color: 'var(--k-text-primary)', fontFamily: 'var(--k-font-sans)' }} />
                   </div>
                 </div>
+
+                <div>
+                  <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--k-text-muted)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '6px' }}>Proposed Weight: {proposeForm.weight_pct}%</div>
+                  <input type="range" min={5} max={30} step={5} value={proposeForm.weight_pct} onChange={e => setProposeForm(p => ({ ...p, weight_pct: parseInt(e.target.value) }))} style={{ width: '100%', accentColor: 'var(--k-brand-primary)' }} />
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--k-text-muted)', marginTop: '4px' }}>
+                    <span>5%</span><span>Your manager may adjust this</span><span>30%</span>
+                  </div>
+                </div>
+
+                <div>
+                  <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--k-danger-text)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '6px' }}>Reason for Proposal * — mandatory</div>
+                  <textarea value={proposeForm.notes} onChange={e => setProposeForm(p => ({ ...p, notes: e.target.value }))} placeholder="Why should this KPI be added to your scorecard this cycle?" rows={2} style={{ width: '100%', fontSize: '13px', padding: '8px 12px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-input)', background: 'var(--k-bg-input)', color: 'var(--k-text-primary)', fontFamily: 'var(--k-font-sans)', resize: 'vertical' }} />
+                </div>
               </div>
-            )}
-          </>
+
+              {exNeeded && <ExceptionReason message={exNeeded} value={exReason} onChange={setExReason} />}
+              <div style={{ display: 'flex', gap: '10px', marginTop: '24px' }}>
+                <button className="k-btn k-btn-primary" onClick={submitProposal} disabled={proposing || (!!exNeeded && !exceptionReady(exReason))} style={{ flex: 1, justifyContent: 'center' }}>
+                  {proposing ? 'Submitting...' : 'Submit Proposal'}
+                </button>
+                <button className="k-btn k-btn-secondary" onClick={() => { setShowProposeModal(false); setError(null); setExNeeded(null); setExReason(''); setProposeFor(null) }} style={{ flex: 1, justifyContent: 'center' }}>Cancel</button>
+              </div>
+            </div>
+          </div>
         )}
 
         {/* ── TEAM VIEW ─────────────────────────────────── */}
@@ -645,6 +656,13 @@ async function submitProposal() {
                             <button onClick={() => openMemberScorecard(member)} style={{ fontSize: '11px', padding: '4px 10px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-default)', background: 'var(--k-bg-surface)', color: 'var(--k-text-secondary)', cursor: 'pointer', fontFamily: 'var(--k-font-sans)' }}>
                               View
                             </button>
+                            {(teamWindow.open || teamWindow.exception) && (
+                              <button onClick={() => { setProposeFor(member); setExNeeded(null); setExReason(''); setShowProposeModal(true) }}
+                                title={teamWindow.open ? `Proposals close ${teamWindow.closes}` : `Closed ${teamWindow.closes}: HR exception with a reason`}
+                                style={{ fontSize: '11px', padding: '4px 10px', marginLeft: '6px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-brand-primary)', background: 'var(--k-bg-surface)', color: 'var(--k-brand-primary)', cursor: 'pointer', fontFamily: 'var(--k-font-sans)' }}>
+                                Propose KPI
+                              </button>
+                            )}
                           </td>
                         </tr>
                       )

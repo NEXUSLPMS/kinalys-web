@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { AdaptiveLearningCard } from '../components/AdaptiveLearningCard'
 import ExceptionReason, { exceptionNeeded, exceptionReady } from '../components/ExceptionReason'
-import { getMyScorecard, updateKpiActual, getTeamScorecards, getUserScorecard, getReviewCycles, proposeKpi, logKpiWarningAcknowledged } from '../api/client'
+import { getMyScorecard, updateKpiActual, getTeamScorecards, getUserScorecard, getReviewCycles, proposeKpi, logKpiWarningAcknowledged, decideJoinerKpis } from '../api/client'
 import { fmtDay } from '../utils/dates'
 import StatRing from '../components/StatRing'
 import { bandForScore, colorForScore, Bands, BandsWho } from '../utils/bands'
@@ -30,8 +30,8 @@ interface TeamMember {
   // KPI chain: managers / team leads propose only for direct reports; HR for anyone.
   can_propose?: boolean
   is_direct_report?: boolean
-  // Set while a new joiner's 10-day KPI window runs (after the cycle's proposal window).
-  new_joiner_until?: string | null
+  // A new joiner of this cycle (shown to their own manager): decide KPIs now or next quarter.
+  joiner?: { joined_on: string; decide_by: string; choice: 'now' | 'next_quarter' | null; deciding: boolean; can_propose_now: boolean } | null
   full_name: string
   email: string
   department_name: string | null
@@ -157,6 +157,12 @@ export default function Scorecard({ onNavigate }: { onNavigate?: () => void }) {
     } catch (err: any) {
       setError(err.message)
     }
+  }
+
+  async function decideJoiner(member: TeamMember, choice: 'now' | 'next_quarter') {
+    setError(null)
+    try { await decideJoinerKpis(member.id, choice); await loadTeam() }
+    catch (e: any) { setError(e?.response?.data?.message || 'That did not save.') }
   }
 
   async function loadTeam() {
@@ -553,7 +559,7 @@ async function submitProposal() {
               <div style={{ fontSize: '12px', color: 'var(--k-text-muted)', marginBottom: '20px' }}>Your proposal goes to your manager, whose approval is final (HR approves if there is no manager above you).</div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                {proposeFor && <div style={{ fontSize: '13px', color: 'var(--k-text-secondary)' }}>For <strong>{proposeFor.full_name}</strong> {'\u00B7'} goes to your manager for approval (HR if you have none){proposeFor.new_joiner_until && !teamWindow.open ? ` \u00B7 new joiner: propose by ${fmtDay(proposeFor.new_joiner_until)}` : ''}</div>}
+                {proposeFor && <div style={{ fontSize: '13px', color: 'var(--k-text-secondary)' }}>For <strong>{proposeFor.full_name}</strong> {'\u00B7'} goes to your manager for approval (HR if you have none){proposeFor.joiner?.can_propose_now && !teamWindow.open ? ` \u00B7 new joiner: propose by ${fmtDay(proposeFor.joiner.decide_by)}, approval within 2 days` : ''}</div>}
                 <div>
                   <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--k-text-muted)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '6px' }}>KPI Name *</div>
                   <input value={proposeForm.name} onChange={e => setProposeForm(p => ({ ...p, name: e.target.value }))} placeholder="e.g. Customer Retention Rate" autoFocus style={{ width: '100%', fontSize: '13px', padding: '8px 12px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-input)', background: 'var(--k-bg-input)', color: 'var(--k-text-primary)', fontFamily: 'var(--k-font-sans)' }} />
@@ -640,6 +646,20 @@ async function submitProposal() {
                         <tr key={member.id} style={{ borderBottom: '1px solid var(--k-border-default)' }}>
                           <td style={{ padding: '10px 12px' }}>
                             <div style={{ fontWeight: 600, color: 'var(--k-text-primary)' }}>{member.full_name}</div>
+                            {member.joiner && (
+                              <div style={{ fontSize: '11px', marginTop: '4px', color: 'var(--k-text-secondary)' }}>
+                                {`New joiner (joined ${fmtDay(member.joiner.joined_on)}) \u00B7 `}
+                                {member.joiner.choice === 'next_quarter' ? 'KPIs from next quarter'
+                                  : member.joiner.choice === 'now' ? 'KPIs this quarter'
+                                  : member.joiner.deciding ? (
+                                    <>
+                                      {`decide by ${fmtDay(member.joiner.decide_by)}: `}
+                                      <button type="button" onClick={() => decideJoiner(member, 'next_quarter')} style={{ fontSize: '11px', padding: '2px 8px', marginRight: '4px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-brand-primary)', background: 'var(--k-bg-surface)', color: 'var(--k-brand-primary)', cursor: 'pointer' }}>From next quarter</button>
+                                      <button type="button" onClick={() => decideJoiner(member, 'now')} style={{ fontSize: '11px', padding: '2px 8px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-default)', background: 'var(--k-bg-surface)', color: 'var(--k-text-secondary)', cursor: 'pointer' }}>KPIs this quarter</button>
+                                    </>
+                                  ) : 'KPIs from next quarter'}
+                              </div>
+                            )}
                             <div style={{ fontSize: '11px', color: 'var(--k-text-muted)' }}>{member.designation_name || '—'} · {member.department_name || '—'}</div>
                           </td>
                           <td style={{ padding: '10px 12px' }}>
@@ -667,9 +687,9 @@ async function submitProposal() {
                             <button onClick={() => openMemberScorecard(member)} style={{ fontSize: '11px', padding: '4px 10px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-default)', background: 'var(--k-bg-surface)', color: 'var(--k-text-secondary)', cursor: 'pointer', fontFamily: 'var(--k-font-sans)' }}>
                               View
                             </button>
-                            {member.can_propose && (teamWindow.open || !!member.new_joiner_until || teamWindow.exception) && (
+                            {member.can_propose && (teamWindow.open || !!member.joiner?.can_propose_now || teamWindow.exception) && (
                               <button onClick={() => { setProposeFor(member); setExNeeded(null); setExReason(''); setShowProposeModal(true) }}
-                                title={teamWindow.open ? `Proposals close ${teamWindow.closes}` : member.new_joiner_until ? `New joiner: propose by ${member.new_joiner_until}` : `Closed ${teamWindow.closes}: HR exception with a reason`}
+                                title={teamWindow.open ? `Proposals close ${teamWindow.closes}` : member.joiner?.can_propose_now ? `New joiner: propose by ${fmtDay(member.joiner.decide_by)}` : `Closed ${teamWindow.closes}: HR exception with a reason`}
                                 style={{ fontSize: '11px', padding: '4px 10px', marginLeft: '6px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-brand-primary)', background: 'var(--k-bg-surface)', color: 'var(--k-brand-primary)', cursor: 'pointer', fontFamily: 'var(--k-font-sans)' }}>
                                 Propose KPI
                               </button>

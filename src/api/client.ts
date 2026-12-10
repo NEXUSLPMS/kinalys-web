@@ -340,6 +340,12 @@ export async function proposeKpi(data: Record<string, any>) {
   return response.data
 }
 
+// A new joiner's KPI decision (the joiner's manager, within 10 days of the hand-over).
+export async function decideJoinerKpis(userId: string, choice: 'now' | 'next_quarter') {
+  const response = await apiClient.post(`/kpi/joiners/${userId}/decision`, { choice })
+  return response.data
+}
+
 export async function reviewKpi(id: string, action: string, reason?: string, exceptionReason?: string) {
   const body: Record<string, string> = { action }
   if (reason) body.reason = reason

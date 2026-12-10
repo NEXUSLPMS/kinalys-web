@@ -184,6 +184,12 @@ export async function getReviewCycles() {
   return response.data
 }
 
+// Edit a DRAFT review cycle (until it starts). Send only the fields that change.
+export async function updateCycle(id: string, data: Record<string, string | number>) {
+  const response = await apiClient.put(`/review-cycles/${id}`, data)
+  return response.data
+}
+
 export async function createCycle(data: {
   name: string
   cycle_type: string

@@ -1,6 +1,6 @@
 import { fmtDay } from '../utils/dates'
 import { useState, useEffect } from 'react'
-import { getReviewCycles, createCycle, activateCycle } from '../api/client'
+import { getReviewCycles, createCycle, activateCycle, updateCycle } from '../api/client'
 import DestructiveConfirmModal from '../components/DestructiveConfirmModal'
 import { useToast } from '../contexts/ToastContext'
 
@@ -97,8 +97,22 @@ export default function ReviewCycles() {
 
   useEffect(() => { load() }, [])
 
+  // Editing a draft (10 Dec): the same form, prefilled; only changed fields are sent.
+  const [editing, setEditing] = useState<ReviewCycle | null>(null)
   function openCreate() {
+    setEditing(null)
     setForm(EMPTY_FORM)
+    setShowForm(true)
+  }
+  function openEdit(c: ReviewCycle) {
+    setEditing(c)
+    setForm({
+      ...EMPTY_FORM,
+      name: c.name, cycle_type: c.cycle_type, methodology: c.methodology,
+      start_date: String(c.start_date).slice(0, 10), end_date: String(c.end_date).slice(0, 10),
+      proposal_cutoff_day: c.proposal_cutoff_day as any, manager_approval_day: (c as any).manager_approval_day,
+      hr_approval_day: c.hr_approval_day as any, kpis_live_day: c.kpis_live_day as any,
+    })
     setShowForm(true)
   }
 
@@ -113,6 +127,27 @@ export default function ReviewCycles() {
       return
     }
     setSaving(true)
+    if (editing) {
+      try {
+        const next: Record<string, string | number> = {
+          name: form.name.trim(), cycle_type: form.cycle_type, methodology: form.methodology,
+          start_date: form.start_date, end_date: form.end_date,
+          proposal_cutoff_day: Number(form.proposal_cutoff_day), manager_approval_day: Number(form.manager_approval_day),
+          hr_approval_day: Number(form.hr_approval_day), kpis_live_day: Number(form.kpis_live_day),
+        }
+        const before: Record<string, any> = { ...editing, start_date: String(editing.start_date).slice(0, 10), end_date: String(editing.end_date).slice(0, 10) }
+        const changed = Object.fromEntries(Object.entries(next).filter(([k, v]) => String(v) !== String(before[k])))
+        if (Object.keys(changed).length) await updateCycle(editing.id, changed)
+        toast.success(`Draft cycle "${next.name}" saved`)
+        setShowForm(false); setEditing(null); setForm(EMPTY_FORM)
+        await load()
+      } catch (err: any) {
+        toast.error(err.response?.data?.message || err.message || 'Failed to save cycle')
+      } finally {
+        setSaving(false)
+      }
+      return
+    }
     try {
       await createCycle({
         name: form.name.trim(),
@@ -186,7 +221,7 @@ export default function ReviewCycles() {
         {/* New cycle form */}
         {showForm && (
           <form onSubmit={submitCreate} style={{ background: 'var(--k-bg-surface)', border: '1px solid var(--k-border-default)', borderRadius: 'var(--k-radius-lg)', padding: '24px', marginBottom: '24px' }}>
-            <div style={{ fontSize: '15px', fontWeight: 700, color: 'var(--k-text-primary)', marginBottom: '16px' }}>New Review Cycle</div>
+            <div style={{ fontSize: '15px', fontWeight: 700, color: 'var(--k-text-primary)', marginBottom: '16px' }}>{editing ? `Edit draft: ${editing.name}` : 'New Review Cycle'}</div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '16px' }}>
               <div style={{ gridColumn: '1 / -1' }}>
@@ -232,7 +267,7 @@ export default function ReviewCycles() {
 
             <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
               <button type="button" className="k-btn k-btn-ghost" onClick={() => setShowForm(false)} disabled={saving} style={{ fontSize: '13px' }}>Cancel</button>
-              <button type="submit" className="k-btn k-btn-primary" disabled={saving} style={{ fontSize: '13px' }}>{saving ? 'Creating…' : 'Create draft cycle'}</button>
+              <button type="submit" className="k-btn k-btn-primary" disabled={saving} style={{ fontSize: '13px' }}>{saving ? 'Saving…' : editing ? 'Save changes' : 'Create draft cycle'}</button>
             </div>
           </form>
         )}
@@ -283,6 +318,9 @@ export default function ReviewCycles() {
                       </td>
                       <td style={{ padding: '12px 16px' }}><span className={pill.className} style={pill.style}>{c.status}</span></td>
                       <td style={{ padding: '12px 16px', textAlign: 'right' }}>
+                        {c.status === 'draft' && (
+                          <button className="k-btn k-btn-secondary" onClick={() => openEdit(c)} style={{ fontSize: '12px', padding: '6px 14px', marginRight: '6px' }}>Edit</button>
+                        )}
                         {c.status === 'draft' && !c.start_passed && (
                           <button className="k-btn k-btn-primary" onClick={() => setPendingActivate(c)} style={{ fontSize: '12px', padding: '6px 14px' }} title="Starts by itself on its start date; you can start it earlier">Start now</button>
                         )}

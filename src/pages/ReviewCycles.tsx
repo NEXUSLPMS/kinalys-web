@@ -24,8 +24,10 @@ interface ReviewCycle {
   // Stage C (W7): active cycles carry their submission deadline (last day open).
   submission_deadline?: string
   can_close?: boolean
-  kpi_setting?: { proposal_cutoff: string; manager_approval: string; hr_approval: string; kpis_live: string }
+  kpi_setting?: { proposal_cutoff: string; manager_approval: string; hr_approval: string; kpis_live: string
+                  proposals_close: string; manager_close: string; hr_close: string }
   kpi_setting_passed?: boolean
+  start_passed?: boolean
 }
 
 const CYCLE_TYPES = [
@@ -169,7 +171,7 @@ export default function ReviewCycles() {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '24px' }}>
           <div>
             <div className="k-page-title">🗓️ Review Cycles</div>
-            <div className="k-page-sub">Create and activate performance review cycles. Activation opens a cycle, assigns mandatory KPIs, and makes it the current cycle. A cycle closes automatically after its submission deadline and the next draft cycle opens; nobody can close one earlier.</div>
+            <div className="k-page-sub">Create and activate performance review cycles. Activation opens a cycle, assigns mandatory KPIs, and makes it the current cycle. A draft cycle starts by itself on its start date (never late) and closes after its results deadline; nobody can close one earlier. KPI setting closes 2 days after each step's day; after that only HR can act, with a reason.</div>
           </div>
           <button className="k-btn k-btn-primary" onClick={openCreate} style={{ fontSize: '13px' }}>+ New Cycle</button>
         </div>
@@ -267,8 +269,8 @@ export default function ReviewCycles() {
                         {fmtDay(c.start_date)} {'\u2192'} {fmtDay(c.end_date)}
                         {c.kpi_setting && (
                           <div style={{ fontSize: '11px', marginTop: '3px', color: c.kpi_setting_passed ? 'var(--k-warning-text)' : 'var(--k-text-muted)' }}>
-                            {`KPI setting: proposals by ${fmtDay(c.kpi_setting.proposal_cutoff)}, live by ${fmtDay(c.kpi_setting.kpis_live)}`}
-                            {c.kpi_setting_passed ? ' (passed)' : ''}
+                            {`KPI setting: proposals close ${fmtDay(c.kpi_setting.proposals_close)}, manager approvals ${fmtDay(c.kpi_setting.manager_close)}, HR approvals ${fmtDay(c.kpi_setting.hr_close)}`}
+                            {c.kpi_setting_passed ? ' (closed: HR exceptions only)' : ''}
                           </div>
                         )}
                         {c.status === 'active' && c.submission_deadline && (
@@ -281,8 +283,11 @@ export default function ReviewCycles() {
                       </td>
                       <td style={{ padding: '12px 16px' }}><span className={pill.className} style={pill.style}>{c.status}</span></td>
                       <td style={{ padding: '12px 16px', textAlign: 'right' }}>
-                        {c.status === 'draft' && (
-                          <button className="k-btn k-btn-primary" onClick={() => setPendingActivate(c)} style={{ fontSize: '12px', padding: '6px 14px' }}>Activate</button>
+                        {c.status === 'draft' && !c.start_passed && (
+                          <button className="k-btn k-btn-primary" onClick={() => setPendingActivate(c)} style={{ fontSize: '12px', padding: '6px 14px' }} title="Starts by itself on its start date; you can start it earlier">Start now</button>
+                        )}
+                        {c.status === 'draft' && c.start_passed && (
+                          <span style={{ fontSize: '11px', color: 'var(--k-danger-text)' }}>Start date passed: cannot start late</span>
                         )}
                       </td>
                     </tr>

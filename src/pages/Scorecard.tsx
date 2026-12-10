@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { AdaptiveLearningCard } from '../components/AdaptiveLearningCard'
+import ExceptionReason, { exceptionNeeded, exceptionReady } from '../components/ExceptionReason'
 import { getMyScorecard, updateKpiActual, getTeamScorecards, getUserScorecard, getReviewCycles, proposeKpi, logKpiWarningAcknowledged } from '../api/client'
 import StatRing from '../components/StatRing'
 import { bandForScore, colorForScore, Bands, BandsWho } from '../utils/bands'
@@ -94,6 +95,8 @@ export default function Scorecard({ onNavigate }: { onNavigate?: () => void }) {
   const [actualValue, setActualValue] = useState('')
   const [saving, setSaving] = useState(false)
   const [showProposeModal, setShowProposeModal] = useState(false)
+  const [exNeeded, setExNeeded] = useState<string | null>(null)
+  const [exReason, setExReason] = useState('')
   const [proposing, setProposing] = useState(false)
   const [proposeForm, setProposeForm] = useState({
     name: '',
@@ -193,16 +196,21 @@ async function submitProposal() {
     if (proposeForm.weight_pct < 1 || proposeForm.weight_pct > 100) { setError('Weight must be between 1 and 100'); return }
     setProposing(true)
     try {
+      if (exNeeded && !exceptionReady(exReason)) { setProposing(false); return }
       await proposeKpi({
         ...proposeForm,
         review_cycle_id: myScorecard?.cycle?.id,
         target_value: parseFloat(proposeForm.target_value),
+        ...(exNeeded ? { exception_reason: exReason.trim() } : {}),
       })
+      setExNeeded(null); setExReason('')
       setShowProposeModal(false)
       setProposeForm({ name: '', description: '', weight_pct: 10, metric_type: 'percentage', target_value: '', notes: '' })
       await loadMyScorecard()
     } catch (err: any) {
-      setError(err.response?.data?.message || err.message)
+      const ex = exceptionNeeded(err)
+      if (ex) setExNeeded(ex)
+      else setError(err.response?.data?.message || err.message)
     } finally {
       setProposing(false)
     }
@@ -567,11 +575,12 @@ async function submitProposal() {
                     </div>
                   </div>
 
+                  {exNeeded && <ExceptionReason message={exNeeded} value={exReason} onChange={setExReason} />}
                   <div style={{ display: 'flex', gap: '10px', marginTop: '24px' }}>
-                    <button className="k-btn k-btn-primary" onClick={submitProposal} disabled={proposing} style={{ flex: 1, justifyContent: 'center' }}>
+                    <button className="k-btn k-btn-primary" onClick={submitProposal} disabled={proposing || (!!exNeeded && !exceptionReady(exReason))} style={{ flex: 1, justifyContent: 'center' }}>
                       {proposing ? 'Submitting...' : 'Submit Proposal'}
                     </button>
-                    <button className="k-btn k-btn-secondary" onClick={() => { setShowProposeModal(false); setError(null) }} style={{ flex: 1, justifyContent: 'center' }}>Cancel</button>
+                    <button className="k-btn k-btn-secondary" onClick={() => { setShowProposeModal(false); setError(null); setExNeeded(null); setExReason('') }} style={{ flex: 1, justifyContent: 'center' }}>Cancel</button>
                   </div>
                 </div>
               </div>

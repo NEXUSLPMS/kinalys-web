@@ -10,6 +10,7 @@ import Organisation from './pages/Organisation'
 import OrgSetup from './pages/OrgSetup'
 import BandProposals from './components/BandProposals'
 import ReopenRequests from './components/ReopenRequests'
+import KpiApprovals from './components/KpiApprovals'
 import AccountSettings from './pages/AccountSettings'
 import ImportUsers from './pages/ImportUsers'
 import BalancedScorecard from './pages/BalancedScorecard'
@@ -627,6 +628,7 @@ function Dashboard() {
               </div>
             )}
             {profile?.id && <BandProposals myUserId={profile.id} />}
+            {profile?.id && <KpiApprovals />}
             {profile?.id && <ReopenRequests />}
 
 {myPip && (

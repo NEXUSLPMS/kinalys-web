@@ -10,12 +10,17 @@ const base = { cycle_type: 'quarterly', methodology: 'copc', is_current: true, p
 test('Stage C: an active cycle shows its submission deadline and that it closes automatically', async () => {
   (getReviewCycles as jest.Mock).mockResolvedValue({ cycles: [
     { ...base, id: 'c1', name: 'Q4 2026', status: 'active', start_date: '2026-10-01', end_date: '2026-12-31', submission_deadline: '2027-01-07', can_close: false,
-      kpi_setting: { proposal_cutoff: '2026-10-07', manager_approval: '2026-10-09', hr_approval: '2026-10-12', kpis_live: '2026-10-12' }, kpi_setting_passed: true },
+      kpi_setting: { proposal_cutoff: '2026-10-07', manager_approval: '2026-10-09', hr_approval: '2026-10-12', kpis_live: '2026-10-12', proposals_close: '2026-10-09', manager_close: '2026-10-11', hr_close: '2026-10-14' }, kpi_setting_passed: true },
+    { ...base, id: 'd1', name: 'Q1 2026', status: 'draft', is_current: false, start_date: '2026-01-01', end_date: '2026-03-31', start_passed: true },
+    { ...base, id: 'd2', name: 'Q1 2027', status: 'draft', is_current: false, start_date: '2027-01-01', end_date: '2027-03-31', start_passed: false },
     { ...base, id: 'c2', name: 'Q3 2026', status: 'active', is_current: false, start_date: '2026-07-01', end_date: '2026-09-30', submission_deadline: '2026-10-07', can_close: true },
   ] })
   render(<ReviewCycles />)
   expect(await screen.findByText(/Results due by 7 Jan 2027, then the cycle closes automatically/)).toBeInTheDocument()
-  expect(screen.getByText(/KPI setting: proposals by 7 Oct 2026, live by 12 Oct 2026 \(passed\)/)).toBeInTheDocument()
+  expect(screen.getByText(/KPI setting: proposals close 9 Oct 2026, manager approvals 11 Oct 2026, HR approvals 14 Oct 2026 \(closed: HR exceptions only\)/)).toBeInTheDocument()
   expect(screen.getByText(/Results deadline passed \(7 Oct 2026\): closes automatically tonight/)).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /close/i })).toBeNull()
+  // Drafts: one past its start date cannot start; a future one can be started early.
+  expect(screen.getByText('Start date passed: cannot start late')).toBeInTheDocument()
+  expect(screen.getAllByRole('button', { name: 'Start now' })).toHaveLength(1)
 })

@@ -308,8 +308,8 @@ export async function deleteKpiTemplate(id: string) {
   return response.data
 }
 
-export async function applyKpiTemplates(reviewCycleId: string) {
-  const response = await apiClient.post('/kpi/templates/apply', { review_cycle_id: reviewCycleId })
+export async function applyKpiTemplates(reviewCycleId: string, exceptionReason?: string) {
+  const response = await apiClient.post('/kpi/templates/apply', exceptionReason ? { review_cycle_id: reviewCycleId, exception_reason: exceptionReason } : { review_cycle_id: reviewCycleId })
   return response.data
 }
 
@@ -327,9 +327,18 @@ export async function proposeKpi(data: Record<string, any>) {
   return response.data
 }
 
-export async function reviewKpi(id: string, action: string, reason?: string) {
-  const response = await apiClient.put(`/kpi/assignments/${id}/review`, { action, reason })
+export async function reviewKpi(id: string, action: string, reason?: string, exceptionReason?: string) {
+  const body: Record<string, string> = { action }
+  if (reason) body.reason = reason
+  if (exceptionReason) body.exception_reason = exceptionReason
+  const response = await apiClient.put(`/kpi/assignments/${id}/review`, body)
   return response.data
+}
+
+// W7b: the caller's KPI approval queue (manager step for their tree, or the HR step).
+export async function getKpiApprovals() {
+  const response = await apiClient.get('/kpi/approvals')
+  return response.data as { items: any[]; step: 'manager_approval' | 'hr_approval' | null; exception_allowed?: boolean }
 }
 export async function getKbCategories() {
   const response = await apiClient.get('/kb/categories')

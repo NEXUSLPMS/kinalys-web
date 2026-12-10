@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import ExceptionReason, { exceptionNeeded, exceptionReady } from '../components/ExceptionReason'
 import ExcelJS from 'exceljs'
 import {
   getKpiTemplates, createKpiTemplate, updateKpiTemplate,
@@ -59,6 +60,8 @@ export default function KpiTemplates() {
   const [saving, setSaving] = useState(false)
   const [applying, setApplying] = useState(false)
   const [applyResult, setApplyResult] = useState<string | null>(null)
+  const [exNeeded, setExNeeded] = useState<string | null>(null)
+  const [exReason, setExReason] = useState('')
   const [filterDesignation, setFilterDesignation] = useState('')
   const [filterDept, setFilterDept] = useState('')
   const [filterMethodology, setFilterMethodology] = useState('')
@@ -197,10 +200,13 @@ export default function KpiTemplates() {
     setApplying(true)
     setApplyResult(null)
     try {
-      const result = await applyKpiTemplates(selectedCycle)
+      const result = await applyKpiTemplates(selectedCycle, exNeeded ? exReason.trim() : undefined)
       setApplyResult(result.message)
+      setExNeeded(null); setExReason('')
     } catch (err: any) {
-      setError(err.response?.data?.message || err.message)
+      const ex = exceptionNeeded(err)
+      if (ex) setExNeeded(ex)
+      else setError(err.response?.data?.message || err.message)
     } finally {
       setApplying(false)
     }
@@ -346,10 +352,11 @@ export default function KpiTemplates() {
               <option value="">Select cycle...</option>
               {cycles.map((c: any) => <option key={c.id} value={c.id}>{c.name} — {c.status}</option>)}
             </select>
-            <button className="k-btn k-btn-primary" onClick={applyToCycle} disabled={applying || !selectedCycle} style={{ fontSize: '13px', opacity: !selectedCycle ? 0.5 : 1 }}>
+            <button className="k-btn k-btn-primary" onClick={applyToCycle} disabled={applying || !selectedCycle || (!!exNeeded && !exceptionReady(exReason))} style={{ fontSize: '13px', opacity: !selectedCycle ? 0.5 : 1 }}>
               {applying ? '⏳ Applying...' : '🚀 Apply Templates'}
             </button>
           </div>
+          {exNeeded && <ExceptionReason message={exNeeded} value={exReason} onChange={setExReason} />}
           {applyResult && <div style={{ marginTop: '12px', fontSize: '13px', color: 'var(--k-success-text)', fontWeight: 600 }}>✓ {applyResult}</div>}
         </div>
 

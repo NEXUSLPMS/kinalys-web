@@ -602,6 +602,11 @@ async function submitProposal() {
         {/* ── TEAM VIEW ─────────────────────────────────── */}
         {view === 'team' && (
           <>
+            {teamWindow.exception && (
+              <div style={{ fontSize: '12px', color: 'var(--k-text-muted)', background: 'var(--k-bg-surface)', border: '1px solid var(--k-border-default)', borderRadius: 'var(--k-radius-md)', padding: '10px 14px', marginBottom: '14px' }}>
+                Adding KPIs for several teams? Use <strong>KPI Templates {'\u2192'} Bulk Upload</strong>, then <strong>Apply Templates</strong> to this cycle. Propose KPI below is for one-off exceptions, such as a new joiner.
+              </div>
+            )}
             <div style={{ marginBottom: '20px', display: 'flex', gap: '8px', alignItems: 'center' }}>
               <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--k-text-primary)' }}>Team Scorecard Overview</div>
               <span style={{ fontSize: '12px', color: 'var(--k-text-muted)' }}>{teamMembers.length} members</span>

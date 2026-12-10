@@ -299,6 +299,13 @@ export async function getKpiTemplates(filters?: { designation_id?: string; depar
   return response.data
 }
 
+// KPI template bulk upload: commit=false checks every row and writes nothing;
+// commit=true creates the valid rows and skips the rest.
+export async function bulkKpiTemplates(rows: Array<Record<string, string | number>>, commit: boolean) {
+  const response = await apiClient.post('/kpi/templates/bulk', { rows, commit })
+  return response.data as { rows: Array<{ row: number; ok: boolean; errors: string[] }>; valid: number; invalid: number; created: number }
+}
+
 export async function createKpiTemplate(data: Record<string, any>) {
   const response = await apiClient.post('/kpi/templates', data)
   return response.data

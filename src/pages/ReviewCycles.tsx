@@ -318,8 +318,9 @@ export default function ReviewCycles() {
                       </td>
                       <td style={{ padding: '12px 16px' }}><span className={pill.className} style={pill.style}>{c.status}</span></td>
                       <td style={{ padding: '12px 16px', textAlign: 'right' }}>
+                        <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
                         {c.status === 'draft' && (
-                          <button className="k-btn k-btn-secondary" onClick={() => openEdit(c)} style={{ fontSize: '12px', padding: '6px 14px', marginRight: '6px' }}>Edit</button>
+                          <button className="k-btn k-btn-secondary" onClick={() => openEdit(c)} style={{ fontSize: '12px', padding: '6px 14px' }}>Edit</button>
                         )}
                         {c.status === 'draft' && !c.start_passed && (
                           <button className="k-btn k-btn-primary" onClick={() => setPendingActivate(c)} style={{ fontSize: '12px', padding: '6px 14px' }} title="Starts by itself on its start date; you can start it earlier">Start now</button>
@@ -327,6 +328,7 @@ export default function ReviewCycles() {
                         {c.status === 'draft' && c.start_passed && (
                           <span style={{ fontSize: '11px', color: 'var(--k-danger-text)' }}>Start date passed: cannot start late</span>
                         )}
+                        </div>
                       </td>
                     </tr>
                   )

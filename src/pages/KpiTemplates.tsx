@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import ExceptionReason, { exceptionNeeded, exceptionReady } from '../components/ExceptionReason'
 import ExcelJS from 'exceljs'
 import {
-  getKpiTemplates, createKpiTemplate, updateKpiTemplate,
+  getKpiTemplates, createKpiTemplate, updateKpiTemplate, bulkKpiTemplates,
   deleteKpiTemplate, applyKpiTemplates, getDepartments,
   getDesignations, getReviewCycles
 } from '../api/client'
@@ -68,6 +68,7 @@ export default function KpiTemplates() {
   const [selectedCycle, setSelectedCycle] = useState('')
   const [bulkData, setBulkData] = useState<any[]>([])
   const [bulkUploading, setBulkUploading] = useState(false)
+  const [bulkCheck, setBulkCheck] = useState<{ rows: Array<{ row: number; ok: boolean; errors: string[] }>; valid: number; invalid: number; created: number } | null>(null)
   const [pendingDelete, setPendingDelete] = useState<KpiTemplate | null>(null)
   const [deleting, setDeleting] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -251,20 +252,22 @@ export default function KpiTemplates() {
           rows.push(arr)
         })
         if (rows.length < 2) { setError('No data rows found in the file'); return }
-        const dataRows = rows.slice(1).filter(r => r[0])
-        const parsed = dataRows.map(r => ({
-          name: r[0]?.toString() || '',
-          description: r[1]?.toString() || '',
-          designation_name: r[2]?.toString() || '',
-          department_name: r[3]?.toString() || '',
-          metric_type: r[4]?.toString() || 'numeric',
-          weight_pct: parseFloat(r[5]) || 25,
-          target_value: r[6] ? parseFloat(r[6]) : null,
-          rag_green_threshold: r[7] ? parseFloat(r[7]) : null,
-          rag_amber_threshold: r[8] ? parseFloat(r[8]) : null,
-          is_mandatory: r[9]?.toString().toLowerCase() !== 'no',
-        }))
+        // Keep the sheet's own row numbers so problems point at the right row.
+        const str = (v: any) => (v === null || v === undefined ? '' : String(v))
+        const parsed = rows.slice(1)
+          .map((r, i) => ({ r, row: i + 2 }))
+          .filter(({ r }) => r.some((v: any) => str(v).trim() !== ''))
+          .map(({ r, row }) => ({
+            row,
+            name: str(r[0]), description: str(r[1]), designation: str(r[2]), department: str(r[3]),
+            metric_type: str(r[4]), weight_pct: str(r[5]), target_value: str(r[6]),
+            rag_green_threshold: str(r[7]), rag_amber_threshold: str(r[8]), is_mandatory: str(r[9]),
+          }))
+        if (parsed.length > 500) { setError('Up to 500 rows per upload. Split the file and upload it in parts.'); return }
         setBulkData(parsed)
+        setBulkCheck(null)
+        try { setBulkCheck(await bulkKpiTemplates(parsed, false)) }
+        catch (e: any) { setError(e.response?.data?.message || e.message || 'Could not check the file') }
       } catch (err: any) {
         setError('Could not read the spreadsheet: ' + (err?.message || String(err)))
       }
@@ -272,30 +275,43 @@ export default function KpiTemplates() {
     reader.readAsArrayBuffer(file)
   }
 
+  // The server checks every row; valid rows are created in one go and rows with
+  // problems are skipped (download them, fix, upload again).
   async function processBulkUpload() {
-    if (bulkData.length === 0) return
+    if (!bulkCheck || bulkCheck.valid === 0) return
     setBulkUploading(true)
-    let successCount = 0
-    let failCount = 0
-    for (const row of bulkData) {
-      try {
-        const desig = designations.find(d => d.name.toLowerCase() === row.designation_name.toLowerCase())
-        const dept = departments.find(d => d.name.toLowerCase() === row.department_name.toLowerCase())
-        if (!desig || !dept) { failCount++; continue }
-        await createKpiTemplate({
-          ...row,
-          designation_ids: [desig.id],
-          department_id: dept.id,
-        })
-        successCount++
-      } catch { failCount++ }
+    try {
+      const res = await bulkKpiTemplates(bulkData, true)
+      setBulkCheck(res)
+      await loadAll()
+      setApplyResult(`Bulk upload complete: ${res.created} created${res.invalid ? `, ${res.invalid} skipped (rows with problems)` : ''}`)
+      if (!res.invalid) closeBulk()
+    } catch (e: any) {
+      setError(e.response?.data?.message || e.message || 'Upload failed')
+    } finally {
+      setBulkUploading(false)
     }
-    setBulkData([])
-    setShowBulkUpload(false)
+  }
+
+  function closeBulk() {
+    setShowBulkUpload(false); setBulkData([]); setBulkCheck(null)
     if (fileInputRef.current) fileInputRef.current.value = ''
-    await loadAll()
-    setApplyResult(`Bulk upload complete — ${successCount} created, ${failCount} failed`)
-    setBulkUploading(false)
+  }
+
+  async function downloadErrorRows() {
+    if (!bulkCheck) return
+    const bad = new Map(bulkCheck.rows.filter((r: any) => !r.ok).map((r: any) => [r.row, r.errors.join('; ')]))
+    const wb = new ExcelJS.Workbook()
+    const ws = wb.addWorksheet('Rows with errors')
+    ws.addRow(['KPI Name', 'Description', 'Designation', 'Department', 'Metric Type', 'Weight %', 'Target Value', 'RAG Green Threshold', 'RAG Amber Threshold', 'Is Mandatory (Yes/No)', 'Errors'])
+    for (const r of bulkData) {
+      if (!bad.has(r.row)) continue
+      ws.addRow([r.name, r.description, r.designation, r.department, r.metric_type, r.weight_pct, r.target_value, r.rag_green_threshold, r.rag_amber_threshold, r.is_mandatory, bad.get(r.row)]
+        .map((v) => (typeof v === 'string' && /^[=+\-@]/.test(v) ? `'${v}` : v)))
+    }
+    const buf = await wb.xlsx.writeBuffer()
+    const url = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
+    const a = document.createElement('a'); a.href = url; a.download = 'kpi-templates-rows-with-errors.xlsx'; a.click(); URL.revokeObjectURL(url)
   }
 
   const copcTemplates = templates.filter(t => (t as any).methodology === 'copc')
@@ -641,25 +657,36 @@ export default function KpiTemplates() {
                 <input ref={fileInputRef} type="file" accept=".xlsx,.xls" onChange={handleFileUpload} style={{ fontSize: '13px', color: 'var(--k-text-primary)', fontFamily: 'var(--k-font-sans)' }} />
               </div>
 
-              {bulkData.length > 0 && (
+              {bulkData.length > 0 && !bulkCheck && <div style={{ fontSize: '13px', color: 'var(--k-text-muted)', marginBottom: '16px' }}>Checking {bulkData.length} rows...</div>}
+              {bulkCheck && (
                 <div style={{ background: 'var(--k-bg-page)', borderRadius: 'var(--k-radius-md)', padding: '12px 16px', marginBottom: '16px', border: '1px solid var(--k-border-default)' }}>
-                  <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--k-success-text)', marginBottom: '8px' }}>✓ {bulkData.length} KPIs ready to import</div>
-                  <div style={{ maxHeight: '150px', overflowY: 'auto' }}>
-                    {bulkData.map((row, i) => (
-                      <div key={i} style={{ fontSize: '12px', color: 'var(--k-text-secondary)', padding: '4px 0', borderBottom: '1px solid var(--k-border-default)', display: 'flex', justifyContent: 'space-between' }}>
-                        <span style={{ fontWeight: 600 }}>{row.name}</span>
-                        <span style={{ color: 'var(--k-text-muted)' }}>{row.designation_name} · {row.department_name}</span>
-                      </div>
-                    ))}
+                  <div style={{ fontSize: '13px', fontWeight: 600, marginBottom: '8px' }}>
+                    <span style={{ color: 'var(--k-success-text)' }}>{bulkCheck.valid} ready</span>
+                    {bulkCheck.invalid > 0 && <span style={{ color: 'var(--k-danger-text)' }}>{' \u00B7 '}{bulkCheck.invalid} with problems (skipped)</span>}
+                    {bulkCheck.created > 0 && <span style={{ color: 'var(--k-success-text)' }}>{' \u00B7 '}{bulkCheck.created} created</span>}
                   </div>
+                  {bulkCheck.invalid > 0 && (
+                    <div style={{ maxHeight: '180px', overflowY: 'auto' }}>
+                      {bulkCheck.rows.filter((r) => !r.ok).map((r) => (
+                        <div key={r.row} style={{ fontSize: '12px', color: 'var(--k-text-secondary)', padding: '4px 0', borderBottom: '1px solid var(--k-border-default)' }}>
+                          <strong>Row {r.row}:</strong> {r.errors.join('; ')}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {bulkCheck.invalid > 0 && (
+                    <button type="button" className="k-btn k-btn-secondary" onClick={downloadErrorRows} style={{ fontSize: '12px', marginTop: '10px' }}>Download rows with errors</button>
+                  )}
                 </div>
               )}
 
               <div style={{ display: 'flex', gap: '10px' }}>
-                <button className="k-btn k-btn-primary" onClick={processBulkUpload} disabled={bulkUploading || bulkData.length === 0} style={{ flex: 1, justifyContent: 'center', opacity: bulkData.length === 0 ? 0.5 : 1 }}>
-                  {bulkUploading ? '⏳ Uploading...' : `🚀 Import ${bulkData.length} KPIs`}
+                <button className="k-btn k-btn-primary" onClick={processBulkUpload}
+                  disabled={bulkUploading || !bulkCheck || bulkCheck.valid === 0 || bulkCheck.created > 0}
+                  style={{ flex: 1, justifyContent: 'center', opacity: !bulkCheck || bulkCheck.valid === 0 || bulkCheck.created > 0 ? 0.5 : 1 }}>
+                  {bulkUploading ? 'Creating...' : `Create ${bulkCheck?.valid ?? 0} KPI templates`}
                 </button>
-                <button className="k-btn k-btn-secondary" onClick={() => { setShowBulkUpload(false); setBulkData([]); if (fileInputRef.current) fileInputRef.current.value = '' }} style={{ flex: 1, justifyContent: 'center' }}>Cancel</button>
+                <button className="k-btn k-btn-secondary" onClick={closeBulk} style={{ flex: 1, justifyContent: 'center' }}>{bulkCheck?.created ? 'Close' : 'Cancel'}</button>
               </div>
             </div>
           </div>

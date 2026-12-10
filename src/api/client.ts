@@ -348,10 +348,11 @@ export async function reviewKpi(id: string, action: string, reason?: string, exc
   return response.data
 }
 
-// W7b: the caller's KPI approval queue (manager step for their tree, or the HR step).
+// The caller's KPI approval queue: proposals where the caller is the proposer's
+// manager (HR: no manager above the proposer, or overdue items as an exception).
 export async function getKpiApprovals() {
   const response = await apiClient.get('/kpi/approvals')
-  return response.data as { items: any[]; step: 'manager_approval' | 'hr_approval' | null; exception_allowed?: boolean }
+  return response.data as { items: any[]; step: 'approval'; exception_allowed?: boolean }
 }
 export async function getKbCategories() {
   const response = await apiClient.get('/kb/categories')

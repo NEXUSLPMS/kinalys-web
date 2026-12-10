@@ -10,7 +10,7 @@ jest.mock('../components/AdaptiveLearningCard', () => ({ AdaptiveLearningCard: (
 beforeEach(() => { jest.resetAllMocks() })
 
 const cycle = { id: 'c1', name: 'Q4 2026', status: 'active', start_date: '2026-10-01', end_date: '2026-12-31' }
-const member = { id: 'u2', full_name: 'Asha Rao', calculated_score: null, green_kpis: 0, amber_kpis: 0, red_kpis: 0, live_kpis: 0, pending_manager: 0, pending_hr: 0 }
+const member = { id: 'u2', full_name: 'Asha Rao', can_propose: true, is_direct_report: true, calculated_score: null, green_kpis: 0, amber_kpis: 0, red_kpis: 0, live_kpis: 0, pending_manager: 0, pending_hr: 0 }
 
 test('HR after the window: the banner offers the exception', async () => {
   (getReviewCycles as jest.Mock).mockResolvedValue({ cycles: [cycle] })
@@ -30,7 +30,7 @@ test('manager: proposes a KPI for a team member while the window is open', async
   render(<Scorecard />)
   fireEvent.click(await screen.findByRole('button', { name: /Team/ }))
   fireEvent.click(await screen.findByRole('button', { name: 'Propose KPI' }))
-  expect(screen.getByText(/goes to HR for approval/)).toBeInTheDocument()
+  expect(screen.getByText(/goes to your manager for approval/)).toBeInTheDocument()
   fireEvent.change(screen.getByPlaceholderText('e.g. Customer Retention Rate'), { target: { value: 'Quality' } })
   const inputs = screen.getAllByRole('spinbutton')
   fireEvent.change(inputs[inputs.length - 1], { target: { value: '90' } })
@@ -47,4 +47,24 @@ test('manager: no Propose KPI for the team once the window has closed', async ()
   fireEvent.click(await screen.findByRole('button', { name: /Team/ }))
   expect(await screen.findByText('Asha Rao')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Propose KPI' })).toBeNull()
+})
+
+test('manager: no Propose KPI for someone who is not a direct report', async () => {
+  (getReviewCycles as jest.Mock).mockResolvedValue({ cycles: [cycle] })
+  ;(getMyScorecard as jest.Mock).mockResolvedValue({ cycle, kpis: [], scorecard: null, calculated_score: null, proposal_window_open: false })
+  ;(getTeamScorecards as jest.Mock).mockResolvedValue({ team: [{ ...member, can_propose: false, is_direct_report: false }], cycle_id: 'c1', proposal_window_open: true, proposals_close: '2099-01-09' })
+  render(<Scorecard />)
+  fireEvent.click(await screen.findByRole('button', { name: /Team/ }))
+  expect(await screen.findByText('Asha Rao')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Propose KPI' })).toBeNull()
+})
+
+test('manager: a new joiner can get a KPI after the window closes', async () => {
+  (getReviewCycles as jest.Mock).mockResolvedValue({ cycles: [cycle] })
+  ;(getMyScorecard as jest.Mock).mockResolvedValue({ cycle, kpis: [], scorecard: null, calculated_score: null, proposal_window_open: false })
+  ;(getTeamScorecards as jest.Mock).mockResolvedValue({ team: [{ ...member, new_joiner_until: '2026-12-20' }], cycle_id: 'c1', proposal_window_open: false, proposal_exception_allowed: false })
+  render(<Scorecard />)
+  fireEvent.click(await screen.findByRole('button', { name: /Team/ }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Propose KPI' }))
+  expect(screen.getByText(/new joiner: propose by 20 Dec 2026/)).toBeInTheDocument()
 })

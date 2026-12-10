@@ -254,8 +254,8 @@ export default function ReviewCycles() {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px', marginBottom: '20px' }}>
               {([
                 ['proposal_cutoff_day', 'Proposal cutoff'],
-                ['manager_approval_day', 'Manager approval'],
-                ['hr_approval_day', 'HR approval'],
+                ['manager_approval_day', 'Approvals'],
+                ['hr_approval_day', 'Templates applied'],
                 ['kpis_live_day', 'KPIs live'],
               ] as [keyof typeof EMPTY_FORM, string][]).map(([key, lbl]) => (
                 <div key={key}>
@@ -304,7 +304,7 @@ export default function ReviewCycles() {
                         {fmtDay(c.start_date)} {'\u2192'} {fmtDay(c.end_date)}
                         {c.kpi_setting && (
                           <div style={{ fontSize: '11px', marginTop: '3px', color: c.kpi_setting_passed ? 'var(--k-warning-text)' : 'var(--k-text-muted)' }}>
-                            {`KPI setting: proposals close ${fmtDay(c.kpi_setting.proposals_close)}, manager approvals ${fmtDay(c.kpi_setting.manager_close)}, HR approvals ${fmtDay(c.kpi_setting.hr_close)}`}
+                            {`KPI setting: proposals close ${fmtDay(c.kpi_setting.proposals_close)}, approvals close ${fmtDay(c.kpi_setting.manager_close)}, templates by ${fmtDay(c.kpi_setting.hr_close)}`}
                             {c.kpi_setting_passed ? ' (closed: HR exceptions only)' : ''}
                           </div>
                         )}

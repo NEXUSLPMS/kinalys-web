@@ -1,13 +1,19 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import Scorecard from './Scorecard'
-import { getMyScorecard, getTeamScorecards, getReviewCycles, proposeKpi, decideJoinerKpis } from '../api/client'
+import { getMyScorecard, getTeamScorecards, getReviewCycles, proposeKpi, decideJoinerKpis, getKpiLibrary } from '../api/client'
 
 jest.mock('../api/client', () => ({
   getMyScorecard: jest.fn(), updateKpiActual: jest.fn(), getTeamScorecards: jest.fn(), getUserScorecard: jest.fn(),
-  getReviewCycles: jest.fn(), proposeKpi: jest.fn(), logKpiWarningAcknowledged: jest.fn(), decideJoinerKpis: jest.fn(),
+  getReviewCycles: jest.fn(), proposeKpi: jest.fn(), logKpiWarningAcknowledged: jest.fn(), decideJoinerKpis: jest.fn(), getKpiLibrary: jest.fn(),
 }))
 jest.mock('../components/AdaptiveLearningCard', () => ({ AdaptiveLearningCard: () => null }))
-beforeEach(() => { jest.resetAllMocks() })
+const LIB = {
+  domains: { contact_centre: 'Contact centre & CX' },
+  organisation: [],
+  library: [{ id: 'lib-aht', library_key: 'cc_aht', name: 'Average Handle Time (AHT)', description: 'Average time per contact.', formula: '(Talk + hold + ACW) / contacts',
+    metric_type: 'numeric', unit: 'sec', direction: 'lower', rag_green_threshold: '360', rag_amber_threshold: '450', domain: 'contact_centre', methodology: 'copc', guardrail_name: 'First Contact Resolution (FCR)' }],
+}
+beforeEach(() => { jest.resetAllMocks(); (getKpiLibrary as jest.Mock).mockResolvedValue(LIB) })
 
 const cycle = { id: 'c1', name: 'Q4 2026', status: 'active', start_date: '2026-10-01', end_date: '2026-12-31' }
 const member = { id: 'u2', full_name: 'Asha Rao', can_propose: true, is_direct_report: true, calculated_score: null, green_kpis: 0, amber_kpis: 0, red_kpis: 0, live_kpis: 0, pending_manager: 0, pending_hr: 0 }
@@ -32,11 +38,37 @@ test('manager: proposes a KPI for a team member while the window is open', async
   fireEvent.click(await screen.findByRole('button', { name: 'Propose KPI' }))
   expect(screen.getByText(/goes to your manager for approval/)).toBeInTheDocument()
   fireEvent.change(screen.getByPlaceholderText('e.g. Customer Retention Rate'), { target: { value: 'Quality' } })
-  const inputs = screen.getAllByRole('spinbutton')
-  fireEvent.change(inputs[inputs.length - 1], { target: { value: '90' } })
+  fireEvent.change(screen.getByPlaceholderText('e.g. 90'), { target: { value: '90' } })
   fireEvent.change(screen.getByPlaceholderText(/Why should this KPI be added/), { target: { value: 'Quality is the main gap for this role.' } })
+  // The minimum (amber) is required so the KPI can be scored.
   fireEvent.click(screen.getByRole('button', { name: 'Submit Proposal' }))
-  await waitFor(() => expect(proposeKpi).toHaveBeenCalledWith(expect.objectContaining({ user_id: 'u2', review_cycle_id: 'c1', name: 'Quality' })))
+  expect(await screen.findByText(/Minimum \(amber\) is required/)).toBeInTheDocument()
+  expect(proposeKpi).not.toHaveBeenCalled()
+  fireEvent.change(screen.getByLabelText('Minimum (amber)'), { target: { value: '80' } })
+  expect(screen.getByText(/Higher is better/)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Submit Proposal' }))
+  await waitFor(() => expect(proposeKpi).toHaveBeenCalledWith(expect.objectContaining({ user_id: 'u2', review_cycle_id: 'c1', name: 'Quality', target_value: 90, rag_green_threshold: 90, rag_amber_threshold: 80 })))
+  expect((proposeKpi as jest.Mock).mock.calls[0][0].template_id).toBeUndefined()
+})
+
+test('manager: picking a standard KPI fills the form (lower is better), shows formula and guardrail, and sends the template', async () => {
+  (getReviewCycles as jest.Mock).mockResolvedValue({ cycles: [cycle] })
+  ;(getMyScorecard as jest.Mock).mockResolvedValue({ cycle, kpis: [], scorecard: null, calculated_score: null, proposal_window_open: false })
+  ;(getTeamScorecards as jest.Mock).mockResolvedValue({ team: [member], cycle_id: 'c1', proposal_window_open: true, proposals_close: '2099-01-09' })
+  ;(proposeKpi as jest.Mock).mockResolvedValue({})
+  render(<Scorecard />)
+  fireEvent.click(await screen.findByRole('button', { name: /Team/ }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Propose KPI' }))
+  await waitFor(() => expect(getKpiLibrary).toHaveBeenCalledWith('u2'))
+  fireEvent.change(await screen.findByLabelText('Standard KPI'), { target: { value: 'lib-aht' } })
+  expect(screen.getByDisplayValue('Average Handle Time (AHT)')).toBeInTheDocument()
+  expect(screen.getByText(/Watch with:/)).toBeInTheDocument()
+  expect(screen.getByText(/are suggestions/)).toBeInTheDocument()
+  expect(screen.getByText(/Lower is better/)).toBeInTheDocument()
+  fireEvent.change(screen.getByPlaceholderText(/Why should this KPI be added/), { target: { value: 'Handle time is above plan.' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Submit Proposal' }))
+  await waitFor(() => expect(proposeKpi).toHaveBeenCalledWith(expect.objectContaining({
+    name: 'Average Handle Time (AHT)', template_id: 'lib-aht', target_value: 360, rag_green_threshold: 360, rag_amber_threshold: 450, unit: 'sec', metric_type: 'numeric' })))
 })
 
 test('manager: no Propose KPI for the team once the window has closed', async () => {

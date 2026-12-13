@@ -2,7 +2,7 @@ import { tenantParts } from '../utils/dates'
 import { useState, useEffect } from 'react'
 import {
   getOkrObjectives, createOkrObjective, updateOkrObjective,
-  deleteOkrObjective, getKeyResults, createKeyResult, updateKeyResult,
+  deleteOkrObjective, getKeyResults, createKeyResult, updateKeyResult, getOkrTemplates,
   getOkrSummary, getDepartments
 } from '../api/client'
 import DestructiveConfirmModal from '../components/DestructiveConfirmModal'
@@ -83,6 +83,23 @@ export default function OKR() {
   const [addingKR, setAddingKR] = useState<string | null>(null)
   const [filterTier, setFilterTier] = useState<string>('all')
   const [newObjective, setNewObjective] = useState({ tier: 'company', title: '', description: '', department_id: '' })
+  // OKR templates (migration 047): key results written "from X to Y" with a guardrail each.
+  type TmplKr = { title: string; metric_type: string; unit: string; direction: string; guardrail: string; start: string; target: string }
+  const [okrTemplates, setOkrTemplates] = useState<Awaited<ReturnType<typeof getOkrTemplates>>['templates'] | null>(null)
+  const [tmplKrs, setTmplKrs] = useState<TmplKr[]>([])
+  useEffect(() => {
+    if (!showAddObjective || okrTemplates) return
+    getOkrTemplates().then(d => setOkrTemplates(d.templates)).catch(() => setOkrTemplates([]))
+  }, [showAddObjective, okrTemplates])
+  function pickOkrTemplate(id: string) {
+    const t = okrTemplates?.find(x => x.id === id)
+    if (!t) { setTmplKrs([]); return }
+    setNewObjective(prev => ({
+      ...prev, title: t.objective,
+      description: 'Guardrails: ' + t.key_results.map(k => `${k.title} \u2192 watch ${k.guardrail}`).join('; ') + '.',
+    }))
+    setTmplKrs(t.key_results.map(k => ({ ...k, start: '', target: '' })))
+  }
   const [newKR, setNewKR] = useState({ title: '', current_value: 0, target_value: 100, tier: 'department', own_weight_pct: 70, dependency_weight_pct: 30 })
   const [pendingDelete, setPendingDelete] = useState<Objective | null>(null)
   const [deleting, setDeleting] = useState(false)
@@ -141,8 +158,19 @@ export default function OKR() {
       if (department_id) payload.department_id = department_id
       console.log('OKR PAYLOAD (key omitted when empty):', JSON.stringify(payload))
       const data = await createOkrObjective(payload)
-      setObjectives(prev => [data.objective, ...prev])
+      // From a template: add each key result whose "from X to Y" was filled in.
+      const filled = tmplKrs.filter(k => k.start.trim() !== '' && k.target.trim() !== '' && !isNaN(Number(k.start)) && !isNaN(Number(k.target)))
+      for (const k of filled) {
+        const x = Number(k.start), y = Number(k.target), u = k.unit === '%' ? '%' : ` ${k.unit}`
+        await createKeyResult(data.objective.id, {
+          title: `${k.title} from ${x}${u} to ${y}${u}`, metric_type: k.metric_type,
+          start_value: x, current_value: x, target_value: y,
+          tier: 'department', own_weight_pct: 70, dependency_weight_pct: 30,
+        })
+      }
+      setObjectives(prev => [{ ...data.objective, kr_count: (data.objective.kr_count ?? 0) + filled.length }, ...prev])
       setShowAddObjective(false)
+      setTmplKrs([])
       setNewObjective({ tier: 'company', title: '', description: '', department_id: '' })
     } catch (err: any) {
       setError(err.response?.data?.message || err.message)
@@ -252,6 +280,15 @@ export default function OKR() {
         {showAddObjective && (
           <div style={{ background: 'var(--k-bg-surface)', borderRadius: 'var(--k-radius-lg)', padding: '20px', marginBottom: '20px', border: '1px solid var(--k-brand-primary)' }}>
             <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--k-text-primary)', marginBottom: '16px' }}>New Objective</div>
+            {okrTemplates && okrTemplates.length > 0 && (
+              <div style={{ marginBottom: '12px' }}>
+                <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--k-text-muted)', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '1px' }}>Start from a template (optional)</div>
+                <select aria-label="OKR template" defaultValue="" onChange={e => pickOkrTemplate(e.target.value)} style={{ width: '100%', fontSize: '13px', padding: '8px 12px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-input)', background: 'var(--k-bg-input)', color: 'var(--k-text-primary)', fontFamily: 'var(--k-font-sans)', cursor: 'pointer' }}>
+                  <option value="">{'\u2014 Write my own \u2014'}</option>
+                  {okrTemplates.map(t => <option key={t.id} value={t.id}>{`${t.domain}: ${t.objective}`}</option>)}
+                </select>
+              </div>
+            )}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '12px' }}>
               <div>
                 <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--k-text-muted)', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '1px' }}>Tier</div>
@@ -293,9 +330,25 @@ export default function OKR() {
               <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--k-text-muted)', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '1px' }}>Description (optional)</div>
               <textarea placeholder="Why this objective matters..." value={newObjective.description} onChange={e => setNewObjective(prev => ({ ...prev, description: e.target.value }))} rows={2} style={{ width: '100%', fontSize: '13px', padding: '8px 12px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-input)', background: 'var(--k-bg-input)', color: 'var(--k-text-primary)', fontFamily: 'var(--k-font-sans)', resize: 'vertical' }} />
             </div>
+            {tmplKrs.length > 0 && (
+              <div style={{ marginBottom: '16px' }}>
+                <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--k-text-muted)', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '1px' }}>Key results: fill in from X to Y</div>
+                {tmplKrs.map((k, i) => (
+                  <div key={k.title} style={{ display: 'grid', gridTemplateColumns: '1fr 90px 90px', gap: '8px', alignItems: 'center', marginBottom: '6px' }}>
+                    <div style={{ fontSize: '13px', color: 'var(--k-text-primary)' }}>
+                      {k.title} <span style={{ color: 'var(--k-text-muted)' }}>({k.unit}, {k.direction === 'lower' ? 'lower is better' : 'higher is better'})</span>
+                      <div style={{ fontSize: '11px', color: 'var(--k-text-muted)' }}>Guardrail: {k.guardrail}</div>
+                    </div>
+                    <input type="number" aria-label={`${k.title} from`} placeholder="From X" value={k.start} onChange={e => setTmplKrs(prev => prev.map((x, j) => j === i ? { ...x, start: e.target.value } : x))} style={{ fontSize: '13px', padding: '6px 8px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-input)', background: 'var(--k-bg-input)', color: 'var(--k-text-primary)' }} />
+                    <input type="number" aria-label={`${k.title} to`} placeholder="To Y" value={k.target} onChange={e => setTmplKrs(prev => prev.map((x, j) => j === i ? { ...x, target: e.target.value } : x))} style={{ fontSize: '13px', padding: '6px 8px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-input)', background: 'var(--k-bg-input)', color: 'var(--k-text-primary)' }} />
+                  </div>
+                ))}
+                <div style={{ fontSize: '11px', color: 'var(--k-text-muted)' }}>Key results left blank are not added; you can add them later.</div>
+              </div>
+            )}
             <div style={{ display: 'flex', gap: '8px' }}>
               <button className="k-btn k-btn-primary" onClick={addObjective} style={{ fontSize: '13px' }}>+ Create Objective</button>
-              <button className="k-btn k-btn-secondary" onClick={() => setShowAddObjective(false)} style={{ fontSize: '13px' }}>Cancel</button>
+              <button className="k-btn k-btn-secondary" onClick={() => { setShowAddObjective(false); setTmplKrs([]) }} style={{ fontSize: '13px' }}>Cancel</button>
             </div>
           </div>
         )}

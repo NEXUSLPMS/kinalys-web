@@ -3,6 +3,7 @@ import { AdaptiveLearningCard } from '../components/AdaptiveLearningCard'
 import ExceptionReason, { exceptionNeeded, exceptionReady } from '../components/ExceptionReason'
 import { getMyScorecard, updateKpiActual, getTeamScorecards, getUserScorecard, getReviewCycles, proposeKpi, logKpiWarningAcknowledged, decideJoinerKpis } from '../api/client'
 import { fmtDay } from '../utils/dates'
+import KpiLibraryPicker, { PickedKpi } from '../components/KpiLibraryPicker'
 import StatRing from '../components/StatRing'
 import { bandForScore, colorForScore, Bands, BandsWho } from '../utils/bands'
 
@@ -113,8 +114,13 @@ export default function Scorecard({ onNavigate }: { onNavigate?: () => void }) {
     weight_pct: 10,
     metric_type: 'percentage',
     target_value: '',
+    // 047: the KPI's own limits (target = green, minimum = amber) and unit, so it can be scored.
+    amber_value: '',
+    unit: '',
+    template_id: '',
     notes: '',
   })
+  const EMPTY_PROPOSAL = { name: '', description: '', weight_pct: 10, metric_type: 'percentage', target_value: '', amber_value: '', unit: '', template_id: '', notes: '' }
   const [isManager, setIsManager] = useState(false)
   const [showKpiWarning, setShowKpiWarning] = useState(false)
 
@@ -209,22 +215,30 @@ export default function Scorecard({ onNavigate }: { onNavigate?: () => void }) {
 async function submitProposal() {
     if (!proposeForm.name.trim()) { setError('KPI name is required'); return }
     if (!proposeForm.target_value) { setError('Target value is required'); return }
+    if (proposeForm.amber_value === '') { setError('Minimum (amber) is required so the KPI can be scored'); return }
+    if (parseFloat(proposeForm.amber_value) === parseFloat(proposeForm.target_value)) { setError('The target and the minimum must differ'); return }
     if (!proposeForm.notes.trim()) { setError('Reason for proposal is mandatory'); return }
     if (proposeForm.weight_pct < 1 || proposeForm.weight_pct > 100) { setError('Weight must be between 1 and 100'); return }
     setProposing(true)
     try {
       if (exNeeded && !exceptionReady(exReason)) { setProposing(false); return }
+      const target = parseFloat(proposeForm.target_value)
       await proposeKpi({
-        ...proposeForm,
+        name: proposeForm.name, description: proposeForm.description, weight_pct: proposeForm.weight_pct,
+        metric_type: proposeForm.metric_type, notes: proposeForm.notes,
         ...(proposeFor ? { user_id: proposeFor.id } : {}),
         review_cycle_id: proposeFor ? (teamWindow.cycleId ?? selectedCycle) : myScorecard?.cycle?.id,
-        target_value: parseFloat(proposeForm.target_value),
+        target_value: target,
+        rag_green_threshold: target,
+        rag_amber_threshold: parseFloat(proposeForm.amber_value),
+        ...(proposeForm.unit.trim() ? { unit: proposeForm.unit.trim() } : {}),
+        ...(proposeForm.template_id ? { template_id: proposeForm.template_id } : {}),
         ...(exNeeded ? { exception_reason: exReason.trim() } : {}),
       })
       setExNeeded(null); setExReason('')
       setShowProposeModal(false)
       if (proposeFor) { setProposeFor(null); await loadTeam() }
-      setProposeForm({ name: '', description: '', weight_pct: 10, metric_type: 'percentage', target_value: '', notes: '' })
+      setProposeForm(EMPTY_PROPOSAL)
       await loadMyScorecard()
     } catch (err: any) {
       const ex = exceptionNeeded(err)
@@ -560,6 +574,13 @@ async function submitProposal() {
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
                 {proposeFor && <div style={{ fontSize: '13px', color: 'var(--k-text-secondary)' }}>For <strong>{proposeFor.full_name}</strong> {'\u00B7'} goes to your manager for approval (HR if you have none){proposeFor.joiner?.can_propose_now && !teamWindow.open ? ` \u00B7 new joiner: propose by ${fmtDay(proposeFor.joiner.decide_by)}, approval within 2 days` : ''}</div>}
+                <KpiLibraryPicker userId={proposeFor?.id} onPick={(k: PickedKpi) => setProposeForm(p => ({
+                  ...p, name: k.name, description: k.description,
+                  metric_type: ['percentage', 'numeric', 'boolean', 'rating'].includes(k.metric_type) ? k.metric_type : 'numeric',
+                  target_value: k.target === null ? '' : String(k.target), amber_value: k.amber === null ? '' : String(k.amber),
+                  unit: k.unit, template_id: k.template_id,
+                }))} />
+
                 <div>
                   <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--k-text-muted)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '6px' }}>KPI Name *</div>
                   <input value={proposeForm.name} onChange={e => setProposeForm(p => ({ ...p, name: e.target.value }))} placeholder="e.g. Customer Retention Rate" autoFocus style={{ width: '100%', fontSize: '13px', padding: '8px 12px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-input)', background: 'var(--k-bg-input)', color: 'var(--k-text-primary)', fontFamily: 'var(--k-font-sans)' }} />
@@ -581,10 +602,28 @@ async function submitProposal() {
                     </select>
                   </div>
                   <div>
-                    <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--k-text-muted)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '6px' }}>Target Value *</div>
+                    <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--k-text-muted)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '6px' }}>Target (green) *</div>
                     <input type="number" value={proposeForm.target_value} onChange={e => setProposeForm(p => ({ ...p, target_value: e.target.value }))} placeholder="e.g. 90" style={{ width: '100%', fontSize: '13px', padding: '8px 12px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-input)', background: 'var(--k-bg-input)', color: 'var(--k-text-primary)', fontFamily: 'var(--k-font-sans)' }} />
                   </div>
                 </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                  <div>
+                    <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--k-text-muted)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '6px' }}>Minimum (amber) *</div>
+                    <input type="number" aria-label="Minimum (amber)" value={proposeForm.amber_value} onChange={e => setProposeForm(p => ({ ...p, amber_value: e.target.value }))} placeholder="e.g. 80" style={{ width: '100%', fontSize: '13px', padding: '8px 12px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-input)', background: 'var(--k-bg-input)', color: 'var(--k-text-primary)', fontFamily: 'var(--k-font-sans)' }} />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--k-text-muted)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '6px' }}>Unit</div>
+                    <input aria-label="Unit" value={proposeForm.unit} onChange={e => setProposeForm(p => ({ ...p, unit: e.target.value }))} placeholder="e.g. %, sec, days" maxLength={30} style={{ width: '100%', fontSize: '13px', padding: '8px 12px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-input)', background: 'var(--k-bg-input)', color: 'var(--k-text-primary)', fontFamily: 'var(--k-font-sans)' }} />
+                  </div>
+                </div>
+                {proposeForm.target_value !== '' && proposeForm.amber_value !== '' && parseFloat(proposeForm.amber_value) !== parseFloat(proposeForm.target_value) && (
+                  <div style={{ fontSize: '12px', color: 'var(--k-text-muted)', marginTop: '-6px' }}>
+                    {parseFloat(proposeForm.amber_value) < parseFloat(proposeForm.target_value)
+                      ? 'Higher is better: green at or above the target, red below the minimum.'
+                      : 'Lower is better: green at or below the target, red above the limit.'}
+                  </div>
+                )}
 
                 <div>
                   <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--k-text-muted)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '6px' }}>Proposed Weight: {proposeForm.weight_pct}%</div>
@@ -605,7 +644,7 @@ async function submitProposal() {
                 <button className="k-btn k-btn-primary" onClick={submitProposal} disabled={proposing || (!!exNeeded && !exceptionReady(exReason))} style={{ flex: 1, justifyContent: 'center' }}>
                   {proposing ? 'Submitting...' : 'Submit Proposal'}
                 </button>
-                <button className="k-btn k-btn-secondary" onClick={() => { setShowProposeModal(false); setError(null); setExNeeded(null); setExReason(''); setProposeFor(null) }} style={{ flex: 1, justifyContent: 'center' }}>Cancel</button>
+                <button className="k-btn k-btn-secondary" onClick={() => { setShowProposeModal(false); setError(null); setExNeeded(null); setExReason(''); setProposeFor(null); setProposeForm(EMPTY_PROPOSAL) }} style={{ flex: 1, justifyContent: 'center' }}>Cancel</button>
               </div>
             </div>
           </div>

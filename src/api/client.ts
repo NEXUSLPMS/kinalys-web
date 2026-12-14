@@ -372,6 +372,12 @@ export async function proposeKpi(data: Record<string, any>) {
 }
 
 // A new joiner's KPI decision (the joiner's manager, within 10 days of the hand-over).
+// W78: the new manager decides for someone moved from another process or department.
+export async function decideMoveKpis(moveId: string, choice: 'now' | 'next_quarter') {
+  const response = await apiClient.post(`/kpi/moves/${moveId}/decision`, { choice })
+  return response.data
+}
+
 export async function decideJoinerKpis(userId: string, choice: 'now' | 'next_quarter') {
   const response = await apiClient.post(`/kpi/joiners/${userId}/decision`, { choice })
   return response.data

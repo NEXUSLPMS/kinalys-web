@@ -112,3 +112,45 @@ test('a manager-only change that hands over an open decision says so (not "KPIs 
   const msg = await screen.findByText(/Prerna Kaur has been told and decides by/)
   expect(msg.textContent).not.toMatch(/carry over/)
 })
+
+describe('one action: department, manager and PKT process (14 Dec 2026)', () => {
+  const ananya = { ...me, id: 'a1', full_name: 'Ananya Deshpande', role: 'individual_contributor', department_id: 'cs', department_name: 'Customer Service',
+    manager_id: 'jb', manager_name: 'Jaspal Bhati', pkt_process_id: 'p-in' }
+  const opts = {
+    can_move: true,
+    managers: [{ id: 'jb', full_name: 'Jaspal Bhati', role: 'manager', department_id: 'cs', department_name: 'Customer Service' },
+               { id: 'pk', full_name: 'Prerna Kaur', role: 'manager', department_id: 'sales', department_name: 'Sales' }],
+    heads: [{ department_id: 'sales', head_user_id: 'pk' }],
+    processes: [{ id: 'p-in', name: 'Inbound support' }, { id: 'p-out', name: 'Outbound sales' }],
+    team_process: [{ manager_id: 'pk', pkt_process_id: 'p-out' }], dept_process: [],
+  }
+  beforeEach(() => {
+    const c = client as any
+    c.getManagedUsers.mockResolvedValue({ users: [ananya], total: 1 })
+    c.getDepartments.mockResolvedValue({ departments: [{ id: 'cs', name: 'Customer Service' }, { id: 'sales', name: 'Sales' }] })
+    c.getManagerOptions.mockResolvedValue(opts)
+  })
+
+  test('the new team\'s process is suggested and saved with the department and manager', async () => {
+    render(<UserManagement />)
+    fireEvent.click(await screen.findByText(/Edit/))
+    await waitFor(() => expect(client.getManagerOptions).toHaveBeenCalled())
+    expect((await screen.findByLabelText('PKT process') as HTMLSelectElement).value).toBe('p-in')
+    fireEvent.change(screen.getByLabelText('Department'), { target: { value: 'sales' } })
+    expect((screen.getByLabelText('Reports to') as HTMLSelectElement).value).toBe('pk')
+    expect((screen.getByLabelText('PKT process') as HTMLSelectElement).value).toBe('p-out')
+    expect(screen.getByText(/Outbound sales suggested \(their new team answers it\)/)).toBeTruthy()
+    expect(screen.getByTestId('move-warning').textContent).toMatch(/move to other work in Prerna Kaur's team/)
+    fireEvent.click(screen.getByText(/Save Changes/))
+    await waitFor(() => expect(client.updateManagedUser).toHaveBeenCalledWith('a1', { department_id: 'sales', manager_id: 'pk', pkt_process_id: 'p-out' }))
+  })
+
+  test('not HR: department, manager and process cannot be changed', async () => {
+    (client as any).getManagerOptions.mockResolvedValue({ can_move: false, managers: [], heads: [], processes: [], team_process: [], dept_process: [] })
+    render(<UserManagement />)
+    fireEvent.click(await screen.findByText(/Edit/))
+    expect(await screen.findByText(/Only HR moves people/)).toBeTruthy()
+    expect(screen.getByLabelText('Department')).toBeDisabled()
+    expect(screen.getByLabelText('Reports to')).toBeDisabled()
+  })
+})

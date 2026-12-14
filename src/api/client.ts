@@ -339,13 +339,20 @@ export async function getKpiAssignments(filters?: { user_id?: string; review_cyc
 // designation/department when userId is given), for the propose form.
 export async function getKpiLibrary(userId?: string) {
   const response = await apiClient.get('/kpi/library', { params: userId ? { user_id: userId } : {} })
-  return response.data as { domains: Record<string, string>; library: any[]; organisation: any[] }
+  return response.data as { domains: Record<string, string>; industries?: Record<string, string>; library: any[]; organisation: any[] }
 }
 
 // OKR templates: objective + key results ("from X to Y") + a guardrail per key result.
 export async function getOkrTemplates() {
   const response = await apiClient.get('/okr/templates')
-  return response.data as { templates: { id: string; library_key: string; domain: string; objective: string; key_results: { title: string; metric_type: string; unit: string; direction: string; guardrail: string }[] }[] }
+  return response.data as {
+    focus?: Record<string, string>
+    templates: {
+      id: string; library_key: string; domain: string; objective: string; focus?: string; tier?: string; stages?: string[]; industries?: string[]
+      key_results: { title: string; kpi_key?: string; kpi_name?: string; metric_type: string; unit: string; direction: string }[]
+      guardrails?: { key: string; name: string | null }[]; initiatives?: string[]
+    }[]
+  }
 }
 
 export async function proposeKpi(data: Record<string, any>) {

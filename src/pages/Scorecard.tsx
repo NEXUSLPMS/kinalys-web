@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { AdaptiveLearningCard } from '../components/AdaptiveLearningCard'
 import ExceptionReason, { exceptionNeeded, exceptionReady } from '../components/ExceptionReason'
-import { getMyScorecard, updateKpiActual, getTeamScorecards, getUserScorecard, getReviewCycles, proposeKpi, logKpiWarningAcknowledged, decideJoinerKpis } from '../api/client'
+import { getMyScorecard, updateKpiActual, getTeamScorecards, getUserScorecard, getReviewCycles, proposeKpi, logKpiWarningAcknowledged, decideJoinerKpis, decideMoveKpis } from '../api/client'
 import { fmtDay } from '../utils/dates'
 import ProposeKpiSet, { KpiSetPayload } from '../components/ProposeKpiSet'
 import { withUnit } from '../utils/units'
@@ -25,6 +25,8 @@ interface KpiAssignment {
   proposed_by_name: string | null
   manager_reviewer_name: string | null
   rejection_reason: string | null
+  segment?: number
+  segment_end?: string | null   // W78: ended with a move to another process or department (frozen)
   auto_source?: 'pkt_average' | 'pkt_missed' | 'learning_hours' | null  // W73: filled in by Kinalys
   notes: string | null
 }
@@ -36,6 +38,8 @@ interface TeamMember {
   is_direct_report?: boolean
   // A new joiner of this cycle (shown to their own manager): decide KPIs now or next quarter.
   joiner?: { joined_on: string; decide_by: string; choice: 'now' | 'next_quarter' | null; deciding: boolean; can_propose_now: boolean } | null
+  // W78: moved here from another process or department this cycle (shown to the new manager).
+  move?: { move_id: string; moved_on: string; decide_by: string; choice: 'now' | 'next_quarter' | null; deciding: boolean; can_propose_now: boolean; from_manager_name: string | null } | null
   full_name: string
   email: string
   department_name: string | null
@@ -153,6 +157,12 @@ export default function Scorecard({ onNavigate }: { onNavigate?: () => void }) {
     } catch (err: any) {
       setError(err.message)
     }
+  }
+
+  async function decideMove(member: TeamMember, choice: 'now' | 'next_quarter') {
+    if (!member.move) return
+    try { await decideMoveKpis(member.move.move_id, choice); await loadTeam() }
+    catch (err: any) { setError(err.response?.data?.message || err.message) }
   }
 
   async function decideJoiner(member: TeamMember, choice: 'now' | 'next_quarter') {
@@ -403,7 +413,8 @@ async function submitProposal(p: KpiSetPayload) {
                                   </div>
                                   <div style={{ fontSize: '10px', color: 'var(--k-text-muted)' }}>of {fmtKpiValue(kpi.target_value, kpi.metric_type)}</div>
                                 </div>
-                                {kpi.auto_source ? <span title="Filled in by Kinalys from knowledge tests or completed courses" style={{ fontSize: '11px', color: 'var(--k-text-muted)' }}>Auto</span> : <button
+                                {kpi.segment_end ? <span title="Ended when you moved to another process or department" style={{ fontSize: '11px', color: 'var(--k-text-muted)' }}>{`Ended ${fmtDay(kpi.segment_end)}`}</span>
+                                  : kpi.auto_source ? <span title="Filled in by Kinalys from knowledge tests or completed courses" style={{ fontSize: '11px', color: 'var(--k-text-muted)' }}>Auto</span> : <button
                                   onClick={() => { setEditingActual(kpi.id); setActualValue(kpi.actual_value?.toString() || '') }}
                                   style={{ fontSize: '11px', padding: '4px 10px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-default)', background: 'var(--k-bg-surface)', color: 'var(--k-text-secondary)', cursor: 'pointer', fontFamily: 'var(--k-font-sans)' }}
                                 >
@@ -615,6 +626,20 @@ async function submitProposal(p: KpiSetPayload) {
                                   ) : 'KPIs from next quarter'}
                               </div>
                             )}
+                            {member.move && (
+                              <div data-testid={`move-${member.id}`} style={{ fontSize: '11px', marginTop: '4px', color: 'var(--k-text-secondary)' }}>
+                                {`Moved to your team on ${fmtDay(member.move.moved_on)}${member.move.from_manager_name ? ` from ${member.move.from_manager_name}` : ''}; previous KPIs ended \u00B7 `}
+                                {member.move.choice === 'next_quarter' ? 'KPIs from next quarter (training)'
+                                  : member.move.choice === 'now' ? 'new KPIs this quarter'
+                                  : member.move.deciding ? (
+                                    <>
+                                      {`decide by ${fmtDay(member.move.decide_by)}: `}
+                                      <button type="button" onClick={() => decideMove(member, 'next_quarter')} style={{ fontSize: '11px', padding: '2px 8px', marginRight: '4px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-brand-primary)', background: 'var(--k-bg-surface)', color: 'var(--k-brand-primary)', cursor: 'pointer' }}>From next quarter</button>
+                                      <button type="button" onClick={() => decideMove(member, 'now')} style={{ fontSize: '11px', padding: '2px 8px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-default)', background: 'var(--k-bg-surface)', color: 'var(--k-text-secondary)', cursor: 'pointer' }}>New KPIs this quarter</button>
+                                    </>
+                                  ) : 'KPIs from next quarter (training)'}
+                              </div>
+                            )}
                             <div style={{ fontSize: '11px', color: 'var(--k-text-muted)' }}>{member.designation_name || '—'} · {member.department_name || '—'}</div>
                           </td>
                           <td style={{ padding: '10px 12px' }}>
@@ -642,7 +667,7 @@ async function submitProposal(p: KpiSetPayload) {
                             <button onClick={() => openMemberScorecard(member)} style={{ fontSize: '11px', padding: '4px 10px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-default)', background: 'var(--k-bg-surface)', color: 'var(--k-text-secondary)', cursor: 'pointer', fontFamily: 'var(--k-font-sans)' }}>
                               View
                             </button>
-                            {member.can_propose && (teamWindow.open || !!member.joiner?.can_propose_now || teamWindow.exception) && (
+                            {member.can_propose && (teamWindow.open || !!member.joiner?.can_propose_now || !!member.move?.can_propose_now || teamWindow.exception) && (
                               <button onClick={() => { setProposeFor(member); setExNeeded(null); setExReason(''); setShowProposeModal(true) }}
                                 title={teamWindow.open ? `Proposals close ${teamWindow.closes}` : member.joiner?.can_propose_now ? `New joiner: propose by ${fmtDay(member.joiner.decide_by)}` : `Closed ${teamWindow.closes}: HR exception with a reason`}
                                 style={{ fontSize: '11px', padding: '4px 10px', marginLeft: '6px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-brand-primary)', background: 'var(--k-bg-surface)', color: 'var(--k-brand-primary)', cursor: 'pointer', fontFamily: 'var(--k-font-sans)' }}>
@@ -700,6 +725,7 @@ async function submitProposal(p: KpiSetPayload) {
                         <tr key={kpi.id} style={{ borderBottom: '1px solid var(--k-border-default)' }}>
                           <td style={{ padding: '10px 12px' }}>
                             <div style={{ fontWeight: 600, color: 'var(--k-text-primary)' }}>{kpi.name}</div>
+                            {kpi.segment_end && <div style={{ fontSize: '11px', color: 'var(--k-text-muted)' }}>{`Ended ${fmtDay(kpi.segment_end)} with a move (read-only; counts for the days before it)`}</div>}
                           </td>
                           <td style={{ padding: '10px 12px' }}>
                             <span style={{ fontSize: '11px', fontWeight: 700, color: status?.color, background: status?.bg, padding: '2px 8px', borderRadius: '10px' }}>{status?.label || kpi.status}</span>

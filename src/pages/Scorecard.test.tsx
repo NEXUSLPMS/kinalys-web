@@ -1,10 +1,10 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import Scorecard from './Scorecard'
-import { getMyScorecard, getTeamScorecards, getReviewCycles, proposeKpi, decideJoinerKpis, getKpiLibrary, getUserScorecard, getReviewComposition } from '../api/client'
+import { getMyScorecard, getTeamScorecards, getReviewCycles, proposeKpi, decideJoinerKpis, getKpiLibrary, getUserScorecard, getReviewComposition, decideMoveKpis } from '../api/client'
 
 jest.mock('../api/client', () => ({
   getMyScorecard: jest.fn(), updateKpiActual: jest.fn(), getTeamScorecards: jest.fn(), getUserScorecard: jest.fn(),
-  getReviewCycles: jest.fn(), proposeKpi: jest.fn(), getReviewComposition: jest.fn(() => Promise.resolve(null)), saveReviewComposition: jest.fn(), logKpiWarningAcknowledged: jest.fn(), decideJoinerKpis: jest.fn(), getKpiLibrary: jest.fn(),
+  getReviewCycles: jest.fn(), proposeKpi: jest.fn(), getReviewComposition: jest.fn(() => Promise.resolve(null)), saveReviewComposition: jest.fn(), logKpiWarningAcknowledged: jest.fn(), decideJoinerKpis: jest.fn(), decideMoveKpis: jest.fn(), getKpiLibrary: jest.fn(),
 }))
 jest.mock('../components/AdaptiveLearningCard', () => ({ AdaptiveLearningCard: () => null }))
 const LIB = {
@@ -204,4 +204,29 @@ test('propose: a KPI measured by Kinalys (PKT average) is picked like any other 
   await waitFor(() => expect(proposeKpi).toHaveBeenCalledWith(expect.objectContaining({ kpis: [expect.objectContaining({
     auto_source: 'pkt_average', name: 'Knowledge test average (PKT)', rag_green_threshold: 85, rag_amber_threshold: 70, unit: '%', weight_pct: 20 })] })))
   expect((proposeKpi as jest.Mock).mock.calls[0][0].kpis[0].template_id).toBeUndefined()
+})
+
+test('manager: someone moved from another process shows the move and the now / next-quarter decision', async () => {
+  (getReviewCycles as jest.Mock).mockResolvedValue({ cycles: [cycle] })
+  ;(getMyScorecard as jest.Mock).mockResolvedValue({ cycle, kpis: [], scorecard: null, calculated_score: null, proposal_window_open: false })
+  ;(getTeamScorecards as jest.Mock).mockResolvedValue({ team: [{ ...member, move: { move_id: 'mv1', moved_on: '2026-12-10', decide_by: '2026-12-20', choice: null, deciding: true, can_propose_now: true, from_manager_name: 'Ravi' } }],
+    cycle_id: 'c1', proposal_window_open: false, proposal_exception_allowed: false })
+  ;(decideMoveKpis as jest.Mock).mockResolvedValue({})
+  render(<Scorecard />)
+  fireEvent.click(await screen.findByRole('button', { name: /Team/ }))
+  expect(await screen.findByTestId('move-u2')).toHaveTextContent('Moved to your team on 10 Dec 2026 from Ravi; previous KPIs ended')
+  // Proposals are open for them until the decision date even though the window has closed.
+  expect(screen.getByRole('button', { name: 'Propose KPI' })).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'From next quarter' }))
+  await waitFor(() => expect(decideMoveKpis).toHaveBeenCalledWith('mv1', 'next_quarter'))
+})
+
+test('my scorecard: a KPI that ended with a move is read-only and says so', async () => {
+  (getReviewCycles as jest.Mock).mockResolvedValue({ cycles: [cycle] })
+  ;(getMyScorecard as jest.Mock).mockResolvedValue({ cycle, scorecard: null, calculated_score: 90, proposal_window_open: false, live_kpi_count: 1, total_kpi_count: 1,
+    kpis: [{ id: 'k1', name: 'Old quality', status: 'live', weight_pct: '100', target_value: '90', actual_value: '92', score: '100', rag_status: 'green', metric_type: 'percentage', unit: '%', source: 'manager_proposed', segment: 1, segment_end: '2026-12-10' }] })
+  ;(getTeamScorecards as jest.Mock).mockRejectedValue(new Error('forbidden'))
+  render(<Scorecard />)
+  expect(await screen.findByText('Ended 10 Dec 2026')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Update' })).toBeNull()
 })

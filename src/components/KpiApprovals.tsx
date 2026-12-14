@@ -3,6 +3,7 @@ import { getKpiApprovals, decideKpiSet } from '../api/client'
 import { alertBox, btn, card, errText, input, label, td, th } from './pkt/ui'
 import ExceptionReason, { exceptionReady } from './ExceptionReason'
 import { fmtDay } from '../utils/dates'
+import { withUnit } from '../utils/units'
 
 // The KPI approval queue (chain decided 10 Dec 2026): the PROPOSER'S manager approves,
 // and that approval is final; HR approves only when there is no manager above the
@@ -118,13 +119,13 @@ export default function KpiApprovals() {
                   <tbody>
                     {g.rows.map((r) => {
                       const t = r.rag_green_threshold ?? r.target_value, a = r.rag_amber_threshold
-                      const u = r.unit ? ` ${r.unit}` : ''
+
                       return (
                         <tr key={r.id}>
                           <td style={td}><strong>{r.name}</strong></td>
                           <td style={td}>{Number(r.weight_pct)}%</td>
-                          <td style={td}>{t != null ? `${Number(t)}${u}` : '\u2014'}</td>
-                          <td style={td}>{a != null ? `${Number(a)}${u}` : '\u2014'}</td>
+                          <td style={td}>{t != null ? withUnit(Number(t), r.unit) : '\u2014'}</td>
+                          <td style={td}>{a != null ? withUnit(Number(a), r.unit) : '\u2014'}</td>
                           <td style={td}>{t != null && a != null ? (Number(a) < Number(t) ? 'Higher' : 'Lower') : '\u2014'}</td>
                         </tr>
                       )

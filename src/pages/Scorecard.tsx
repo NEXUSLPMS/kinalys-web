@@ -4,6 +4,7 @@ import ExceptionReason, { exceptionNeeded, exceptionReady } from '../components/
 import { getMyScorecard, updateKpiActual, getTeamScorecards, getUserScorecard, getReviewCycles, proposeKpi, logKpiWarningAcknowledged, decideJoinerKpis } from '../api/client'
 import { fmtDay } from '../utils/dates'
 import ProposeKpiSet, { KpiSetPayload } from '../components/ProposeKpiSet'
+import { withUnit } from '../utils/units'
 import StatRing from '../components/StatRing'
 import { bandForScore, colorForScore, Bands, BandsWho } from '../utils/bands'
 
@@ -373,7 +374,7 @@ async function submitProposal(p: KpiSetPayload) {
                             </div>
                             {kpi.description && <div style={{ fontSize: '12px', color: 'var(--k-text-muted)', marginBottom: '4px' }}>{kpi.description}</div>}
                             <div style={{ fontSize: '11px', color: 'var(--k-text-muted)' }}>
-                              Weight: {kpi.weight_pct}% · Target: {fmtKpiValue(kpi.target_value, kpi.metric_type)}{ kpi.unit ? ` ${kpi.unit}` : '' } · Score: {kpi.score !== null ? `${Number(kpi.score).toFixed(1)}%` : '\u2014'}  
+                              Weight: {kpi.weight_pct}% · Target: {withUnit(fmtKpiValue(kpi.target_value, kpi.metric_type), kpi.unit)} · Score: {kpi.score !== null ? `${Number(kpi.score).toFixed(1)}%` : '\u2014'}  
                               </div>
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>

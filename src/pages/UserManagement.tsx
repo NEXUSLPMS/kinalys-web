@@ -212,10 +212,15 @@ export default function UserManagement() {
         manager_name: mgr?.full_name ?? (editForm.manager_id ? u.manager_name : null),
       } : u))
       const mv = res?.move
-      if (mv?.kind === 'cross_process') {
-        setNotice(`${selectedUser.full_name} moved to ${mgr?.full_name ?? 'the new manager'}'s team. ${mv.kpis_ended ? `${mv.kpis_ended} live KPI${mv.kpis_ended === 1 ? '' : 's'} ended today. ` : ''}${mgr?.full_name ?? 'The new manager'} has been told and decides by ${fmtDay(mv.decide_by)}: new KPIs now, or from next quarter.`)
-      } else if (mv?.kind === 'same_process') {
-        setNotice(`${selectedUser.full_name} moved to ${mgr?.full_name ?? 'the new manager'}'s team; same department and process, so the KPIs carry over.`)
+      const od = res?.open_decision
+      const who = mgr?.full_name ?? 'The new manager'
+      if (mv) {
+        const parts: string[] = [`${selectedUser.full_name} moved to ${mgr?.full_name ?? 'the new manager'}'s team.`]
+        if (mv.kind === 'cross_process' && mv.kpis_ended) parts.push(`${mv.kpis_ended} live KPI${mv.kpis_ended === 1 ? '' : 's'} ended today.`)
+        if (mv.future_kpis_closed) parts.push(`${mv.future_kpis_closed} KPI${mv.future_kpis_closed === 1 ? '' : 's'} already set for ${mv.next_cycle_name ?? 'next quarter'} closed; ${who} sets new ones in the usual window.`)
+        if (od) parts.push(`${who} has been told and decides by ${fmtDay(od.decide_by)}: new KPIs for ${od.cycle_name ?? 'this quarter'} now, or from next quarter.`)
+        else if (mv.kind === 'same_process') parts.push('Same department and process, so the KPIs carry over.')
+        setNotice(parts.join(' '))
       }
       setSaved(true)
       setTimeout(() => { setSaved(false); setSelectedUser(null) }, 1500)
@@ -577,7 +582,7 @@ export default function UserManagement() {
                         <div data-testid="move-warning" style={{ fontSize: '12px', marginTop: '8px', padding: '8px 10px', borderRadius: 'var(--k-radius-md)', background: 'var(--k-warning-bg, var(--k-bg-input))', border: '1px solid var(--k-warning-border, var(--k-border-default))', color: 'var(--k-text-primary)' }}>
                           This is a move to {newMgr ? `${newMgr.full_name}'s team` : 'a new team'}. {deptChanged
                             ? `A different department: ${selectedUser.full_name}'s live KPIs for this quarter end today`
-                            : `If ${selectedUser.full_name} has no PKT process on record, their live KPIs for this quarter end today; with a process on record they carry over`}, and {newMgr?.full_name ?? 'the new manager'} is told at once and has 10 days to choose new KPIs now or from next quarter.
+                            : `If ${selectedUser.full_name} has no PKT process on record, their live KPIs for this quarter end today; with a process on record they carry over`}, and {newMgr?.full_name ?? 'the new manager'} is told at once and has 10 days to choose new KPIs now or from next quarter. KPIs already set for a quarter that has not started close too. If their PKT process changes as well, update it in PKT.
                         </div>
                       )}
                     </div>

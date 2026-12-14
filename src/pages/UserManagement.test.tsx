@@ -55,7 +55,8 @@ describe('moving someone to another department (14 Dec 2026)', () => {
   })
 
   test('the head of the new department is suggested; the move is explained; department + manager are sent', async () => {
-    (client as any).updateManagedUser.mockResolvedValue({ user: ananya, move: { kind: 'cross_process', kpis_ended: 1, decide_by: '2026-12-24', manager_id: 's2' } })
+    (client as any).updateManagedUser.mockResolvedValue({ user: ananya, move: { kind: 'cross_process', kpis_ended: 1, future_kpis_closed: 1, next_cycle_name: 'Q1 2027', decide_by: '2026-12-24', manager_id: 's2' },
+      open_decision: { decide_by: '2026-12-24', cycle_name: 'Q4 2026' } })
     render(<UserManagement />)
     fireEvent.click(await screen.findByText(/Edit/))
     await waitFor(() => expect(client.getManagerOptions).toHaveBeenCalled())
@@ -65,7 +66,7 @@ describe('moving someone to another department (14 Dec 2026)', () => {
     expect(screen.getByTestId('move-warning').textContent).toMatch(/live KPIs for this quarter end today/)
     fireEvent.click(screen.getByText(/Save Changes/))
     await waitFor(() => expect(client.updateManagedUser).toHaveBeenCalledWith('a1', { department_id: 'sales', manager_id: 's2' }))
-    expect(await screen.findByText(/Ananya Deshpande moved to Priya Nair's team. 1 live KPI ended today. Priya Nair has been told and decides by/)).toBeTruthy()
+    expect(await screen.findByText(/Ananya Deshpande moved to Priya Nair's team. 1 live KPI ended today. 1 KPI already set for Q1 2027 closed; Priya Nair sets new ones in the usual window. Priya Nair has been told and decides by .*: new KPIs for Q4 2026 now/)).toBeTruthy()
   })
 
   test('several managers and no head: HR must choose before saving', async () => {
@@ -93,4 +94,21 @@ describe('moving someone to another department (14 Dec 2026)', () => {
     fireEvent.click(screen.getByText(/Save Changes/))
     expect(await screen.findByRole('alert')).toHaveTextContent('That person reports to them')
   })
+})
+
+test('a manager-only change that hands over an open decision says so (not "KPIs carry over")', async () => {
+  const c = client as any
+  const ananya = { ...me, id: 'a1', full_name: 'Ananya Deshpande', role: 'individual_contributor', department_id: 'sales', department_name: 'Sales', manager_id: 'jb', manager_name: 'Jaspal Bhati' }
+  c.getManagedUsers.mockResolvedValue({ users: [ananya], total: 1 })
+  c.getDepartments.mockResolvedValue({ departments: [{ id: 'sales', name: 'Sales' }] })
+  c.getManagerOptions.mockResolvedValue({ managers: [{ id: 'jb', full_name: 'Jaspal Bhati', role: 'manager', department_id: 'cs', department_name: 'Customer Service' }, { id: 'pk', full_name: 'Prerna Kaur', role: 'manager', department_id: 'sales', department_name: 'Sales' }], heads: [] })
+  c.updateManagedUser.mockResolvedValue({ user: ananya, move: { kind: 'same_process', kpis_ended: 0, future_kpis_closed: 0, next_cycle_name: null, decide_by: null, manager_id: 'pk' }, open_decision: { decide_by: '2026-12-24', cycle_name: 'Q4 2026' } })
+  render(<UserManagement />)
+  fireEvent.click(await screen.findByText(/Edit/))
+  await waitFor(() => expect(client.getManagerOptions).toHaveBeenCalled())
+  fireEvent.change(screen.getByLabelText('Reports to'), { target: { value: 'pk' } })
+  fireEvent.click(screen.getByText(/Save Changes/))
+  await waitFor(() => expect(client.updateManagedUser).toHaveBeenCalledWith('a1', { manager_id: 'pk' }))
+  const msg = await screen.findByText(/Prerna Kaur has been told and decides by/)
+  expect(msg.textContent).not.toMatch(/carry over/)
 })

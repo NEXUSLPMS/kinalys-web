@@ -6,6 +6,7 @@ import { fmtDay } from '../utils/dates'
 import ProposeKpiSet, { KpiSetPayload } from '../components/ProposeKpiSet'
 import { withUnit } from '../utils/units'
 import ReviewBlend, { ReviewBreakdown } from '../components/ReviewBlend'
+import MovesElsewhere from '../components/MovesElsewhere'
 import StatRing from '../components/StatRing'
 import { bandForScore, colorForScore, Bands, BandsWho } from '../utils/bands'
 
@@ -120,6 +121,8 @@ export default function Scorecard({ onNavigate }: { onNavigate?: () => void }) {
 
   useEffect(() => { loadInitial() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (selectedCycle) loadMyScorecard() }, [selectedCycle]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Changing the cycle on the Team view reloads the team for that cycle.
+  useEffect(() => { if (selectedCycle && view === 'team') loadTeam() }, [selectedCycle]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function loadInitial() {
     setLoading(true)
@@ -588,6 +591,7 @@ async function submitProposal(p: KpiSetPayload) {
               <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--k-text-primary)' }}>Team Scorecard Overview</div>
               <span style={{ fontSize: '12px', color: 'var(--k-text-muted)' }}>{teamMembers.length} members</span>
             </div>
+            <MovesElsewhere cycleId={teamWindow.cycleId || selectedCycle || null} onOpen={(id) => setSelectedCycle(id)} />
             <ReviewBlend cycleId={teamWindow.cycleId || selectedCycle || null} />
             {teamLoading ? (
               <div style={{ fontSize: '14px', color: 'var(--k-text-muted)' }}>Loading team...</div>

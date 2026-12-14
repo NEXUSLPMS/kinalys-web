@@ -285,6 +285,12 @@ export async function getManagedUsers(filters?: {
   return response.data
 }
 
+// Who someone can report to (managers and above), and each department's head.
+export async function getManagerOptions() {
+  const response = await apiClient.get('/users/manager-options')
+  return response.data as { managers: { id: string; full_name: string; role: string; department_id: string | null; department_name: string | null }[]; heads: { department_id: string; head_user_id: string }[] }
+}
+
 export async function updateManagedUser(id: string, data: Record<string, any>) {
   const response = await apiClient.put(`/users/${id}/manage`, data)
   return response.data

@@ -392,6 +392,18 @@ export async function getKpiApprovals() {
   return response.data as { items: any[]; sets?: { user_id: string; review_cycle_id: string; decided: { name: string; weight_pct: number; status: string }[] }[]; step: 'approval'; exception_allowed?: boolean }
 }
 
+// W73: how a manager's team review is scored (KPIs + PKT + learning hours).
+export async function getReviewComposition(cycleId: string) {
+  const response = await apiClient.get('/review-composition', { params: { cycle_id: cycleId } })
+  return response.data as { cycle_id: string; cycle_name: string; mine: any; inherited: any; locked: boolean; can_set: boolean; reason: string | null }
+}
+
+export async function saveReviewComposition(data: { cycle_id: string; kpi_weight: number; pkt_weight: number; learning_weight: number;
+  show_pkt: boolean; show_learning: boolean; learning_target: number | null; learning_minimum: number | null }) {
+  const response = await apiClient.put('/review-composition', data)
+  return response.data as { composition: any }
+}
+
 // Approve or reject a person's whole KPI set for a cycle at once (14 Dec 2026).
 export async function decideKpiSet(userId: string, cycleId: string, action: 'approve' | 'reject', reason?: string, exceptionReason?: string) {
   const body: Record<string, string> = { user_id: userId, review_cycle_id: cycleId, action }

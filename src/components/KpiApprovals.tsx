@@ -122,7 +122,7 @@ export default function KpiApprovals() {
 
                       return (
                         <tr key={r.id}>
-                          <td style={td}><strong>{r.name}</strong></td>
+                          <td style={td}><strong>{r.name}</strong>{r.auto_source && <span style={{ ...muted, marginLeft: '6px' }}>(filled in by Kinalys)</span>}</td>
                           <td style={td}>{Number(r.weight_pct)}%</td>
                           <td style={td}>{t != null ? withUnit(Number(t), r.unit) : '\u2014'}</td>
                           <td style={td}>{a != null ? withUnit(Number(a), r.unit) : '\u2014'}</td>

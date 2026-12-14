@@ -5,6 +5,7 @@ import { getMyScorecard, updateKpiActual, getTeamScorecards, getUserScorecard, g
 import { fmtDay } from '../utils/dates'
 import ProposeKpiSet, { KpiSetPayload } from '../components/ProposeKpiSet'
 import { withUnit } from '../utils/units'
+import ReviewBlend, { ReviewBreakdown } from '../components/ReviewBlend'
 import StatRing from '../components/StatRing'
 import { bandForScore, colorForScore, Bands, BandsWho } from '../utils/bands'
 
@@ -24,6 +25,7 @@ interface KpiAssignment {
   proposed_by_name: string | null
   manager_reviewer_name: string | null
   rejection_reason: string | null
+  auto_source?: 'pkt_average' | 'pkt_missed' | 'learning_hours' | null  // W73: filled in by Kinalys
   notes: string | null
 }
 
@@ -306,10 +308,11 @@ async function submitProposal(p: KpiSetPayload) {
             )}
 
             {/* Score summary */}
+            <ReviewBreakdown review={myScorecard?.review} />
             <div className="k-stat-grid k-stat-grid-4" style={{ marginBottom: '24px' }}>
               <div className="k-stat-card accent" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <div>
-                  <div className="k-stat-label">Overall Score</div>
+                  <div className="k-stat-label">{myScorecard?.review ? 'Review Score' : 'Overall Score'}</div>
                   <div className="k-stat-value" style={{ color: getScoreColor(overall, myScorecard?.bands) }}>
                     {overall !== null ? `${overall}%` : '\u2014'}
                   </div>
@@ -400,12 +403,12 @@ async function submitProposal(p: KpiSetPayload) {
                                   </div>
                                   <div style={{ fontSize: '10px', color: 'var(--k-text-muted)' }}>of {fmtKpiValue(kpi.target_value, kpi.metric_type)}</div>
                                 </div>
-                                <button
+                                {kpi.auto_source ? <span title="Filled in by Kinalys from knowledge tests or completed courses" style={{ fontSize: '11px', color: 'var(--k-text-muted)' }}>Auto</span> : <button
                                   onClick={() => { setEditingActual(kpi.id); setActualValue(kpi.actual_value?.toString() || '') }}
                                   style={{ fontSize: '11px', padding: '4px 10px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-default)', background: 'var(--k-bg-surface)', color: 'var(--k-text-secondary)', cursor: 'pointer', fontFamily: 'var(--k-font-sans)' }}
                                 >
                                   Update
-                                </button>
+                                </button>}
                               </div>
                             )}
                           </div>
@@ -574,6 +577,7 @@ async function submitProposal(p: KpiSetPayload) {
               <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--k-text-primary)' }}>Team Scorecard Overview</div>
               <span style={{ fontSize: '12px', color: 'var(--k-text-muted)' }}>{teamMembers.length} members</span>
             </div>
+            <ReviewBlend cycleId={teamWindow.cycleId || selectedCycle || null} />
             {teamLoading ? (
               <div style={{ fontSize: '14px', color: 'var(--k-text-muted)' }}>Loading team...</div>
             ) : teamMembers.length === 0 ? (
@@ -673,6 +677,7 @@ async function submitProposal(p: KpiSetPayload) {
               </div>
             </div>
 
+            {memberScorecard?.review && <ReviewBreakdown review={memberScorecard.review} />}
             {memberScorecard ? (
               <div className="k-card">
                 <div className="k-card-header">

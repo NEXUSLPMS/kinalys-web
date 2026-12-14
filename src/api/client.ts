@@ -288,7 +288,8 @@ export async function getManagedUsers(filters?: {
 // Who someone can report to (managers and above), and each department's head.
 export async function getManagerOptions() {
   const response = await apiClient.get('/users/manager-options')
-  return response.data as { managers: { id: string; full_name: string; role: string; department_id: string | null; department_name: string | null }[]; heads: { department_id: string; head_user_id: string }[] }
+  return response.data as { can_move?: boolean; managers: { id: string; full_name: string; role: string; department_id: string | null; department_name: string | null }[]; heads: { department_id: string; head_user_id: string }[];
+    processes?: { id: string; name: string }[]; team_process?: { manager_id: string; pkt_process_id: string }[]; dept_process?: { department_id: string; pkt_process_id: string }[] }
 }
 
 export async function updateManagedUser(id: string, data: Record<string, any>) {

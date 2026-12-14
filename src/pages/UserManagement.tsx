@@ -17,6 +17,7 @@ interface ManagedUser {
   designation_id: string | null
   manager_name: string | null
   manager_id: string | null
+  pkt_process_id?: string | null
   hris_external_id: string | null
   // Named individually on the learning team (L&D / T&D) -- Course Studio access.
   // Members of a ticked learning-team department are on it regardless.
@@ -74,6 +75,7 @@ export default function UserManagement() {
   // Who someone can report to; loaded when the form first opens (14 Dec 2026).
   const [mgrOpts, setMgrOpts] = useState<Awaited<ReturnType<typeof getManagerOptions>> | null>(null)
   const [mgrHint, setMgrHint] = useState<string | null>(null)
+  const [procHint, setProcHint] = useState<string | null>(null)
   const [modalError, setModalError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
 
@@ -160,10 +162,25 @@ export default function UserManagement() {
       department_id: user.department_id || '',
       designation_id: user.designation_id || '',
       manager_id: user.manager_id || '',
+      pkt_process_id: user.pkt_process_id || '',
       is_learning_team: !!user.is_learning_team,
     })
-    setMgrHint(null); setModalError(null)
+    setMgrHint(null); setProcHint(null); setModalError(null)
     if (!mgrOpts) getManagerOptions().then(setMgrOpts).catch(() => setMgrOpts({ managers: [], heads: [] }))
+  }
+
+  // The PKT process to suggest after a move (one action, 14 Dec 2026): the one most of
+  // the new manager's team answers, else the new department's; else keep the current one.
+  function suggestProcess(deptId: string, managerId: string) {
+    if (!selectedUser || !(mgrOpts?.processes?.length)) return
+    const byTeam = mgrOpts.team_process?.find(x => x.manager_id === managerId)?.pkt_process_id
+    const byDept = mgrOpts.dept_process?.find(x => x.department_id === deptId)?.pkt_process_id
+    const pick = byTeam ?? byDept ?? (selectedUser.pkt_process_id || '')
+    setEditForm(prev => ({ ...prev, pkt_process_id: pick }))
+    const name = mgrOpts.processes.find(x => x.id === pick)?.name
+    setProcHint(byTeam || byDept
+      ? `${name ?? 'This process'} suggested (${byTeam ? 'their new team answers it' : 'the new department answers it'}). Change it if their work differs.`
+      : `No process to suggest for the new team: check ${selectedUser.full_name}'s PKT process.`)
   }
 
   // A new department suggests its manager: the head, or the only manager there;
@@ -171,13 +188,15 @@ export default function UserManagement() {
   function changeDepartment(deptId: string) {
     if (!selectedUser) return
     if (deptId === (selectedUser.department_id || '')) {
-      setEditForm(prev => ({ ...prev, department_id: deptId, manager_id: selectedUser.manager_id || '' })); setMgrHint(null); return
+      setEditForm(prev => ({ ...prev, department_id: deptId, manager_id: selectedUser.manager_id || '', pkt_process_id: selectedUser.pkt_process_id || '' }))
+      setMgrHint(null); setProcHint(null); return
     }
     const dept = departments.find((d: any) => d.id === deptId)
     const inDept = (mgrOpts?.managers ?? []).filter(m => m.department_id === deptId && m.id !== selectedUser.id)
     const head = mgrOpts?.heads?.find(h => h.department_id === deptId)?.head_user_id
     const pick = head && head !== selectedUser.id ? head : inDept.length === 1 ? inDept[0].id : ''
     setEditForm(prev => ({ ...prev, department_id: deptId, manager_id: deptId ? pick : prev.manager_id }))
+    if (deptId) suggestProcess(deptId, pick)
     setMgrHint(!deptId ? null
       : pick ? `${(mgrOpts?.managers?.find(m => m.id === pick)?.full_name) ?? 'The manager'} suggested (${head === pick ? 'head of ' : 'manager in '}${dept?.name ?? 'the department'}). Change it if they report to someone else.`
       : inDept.length > 1 ? `${dept?.name ?? 'This department'} has ${inDept.length} managers: choose who ${selectedUser.full_name} reports to.`
@@ -194,14 +213,16 @@ export default function UserManagement() {
       const original: Record<string, any> = {
         full_name: selectedUser.full_name, role: selectedUser.role, employment_status: selectedUser.employment_status,
         department_id: selectedUser.department_id || '', designation_id: selectedUser.designation_id || '',
-        manager_id: selectedUser.manager_id || '', is_learning_team: !!selectedUser.is_learning_team,
+        manager_id: selectedUser.manager_id || '', pkt_process_id: selectedUser.pkt_process_id || '', is_learning_team: !!selectedUser.is_learning_team,
       }
       const changes: Record<string, any> = {}
       for (const [k, v] of Object.entries(editForm)) if (v !== original[k]) changes[k] = v
       // A department change always says who they report to, even the same manager.
       if ('department_id' in changes && editForm.department_id) changes.manager_id = editForm.manager_id || null
+      // ...and which PKT process they answer, in the same save (one action).
+      if ('department_id' in changes && editForm.department_id && mgrOpts?.processes?.length) changes.pkt_process_id = editForm.pkt_process_id || null
       // "Not assigned" is null to the API, not an empty string.
-      for (const k of ['department_id', 'designation_id', 'manager_id']) if (changes[k] === '') changes[k] = null
+      for (const k of ['department_id', 'designation_id', 'manager_id', 'pkt_process_id']) if (changes[k] === '') changes[k] = null
       if (Object.keys(changes).length === 0) { setSelectedUser(null); return }
       setModalError(null)
       const res = await updateManagedUser(selectedUser.id, changes)
@@ -531,6 +552,7 @@ export default function UserManagement() {
                       value={editForm.department_id || ''}
                       onChange={e => changeDepartment(e.target.value)}
                       aria-label="Department"
+                      disabled={mgrOpts?.can_move === false}
                       style={{ width: '100%', fontSize: '13px', padding: '8px 12px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-input)', background: 'var(--k-bg-input)', color: 'var(--k-text-primary)', fontFamily: 'var(--k-font-sans)', cursor: 'pointer' }}
                     >
                       <option value="">Not assigned</option>
@@ -567,7 +589,12 @@ export default function UserManagement() {
                       <select
                         aria-label="Reports to"
                         value={editForm.manager_id || ''}
-                        onChange={e => { setEditForm(prev => ({ ...prev, manager_id: e.target.value })); setMgrHint(null) }}
+                        onChange={e => {
+                          const v = e.target.value
+                          setEditForm(prev => ({ ...prev, manager_id: v })); setMgrHint(null)
+                          if (v !== (selectedUser.manager_id || '')) suggestProcess(editForm.department_id || '', v)
+                        }}
+                        disabled={mgrOpts?.can_move === false}
                         style={{ width: '100%', fontSize: '13px', padding: '8px 12px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-input)', background: 'var(--k-bg-input)', color: 'var(--k-text-primary)', fontFamily: 'var(--k-font-sans)', cursor: 'pointer' }}
                       >
                         <option value="">{deptChanged && deptId ? 'Choose a manager' : 'No manager'}</option>
@@ -578,13 +605,37 @@ export default function UserManagement() {
                         {rest.length > 0 && <optgroup label={inDept.length ? 'Other managers' : 'Managers'}>{rest.map(m => <option key={m.id} value={m.id}>{label(m)}</option>)}</optgroup>}
                       </select>
                       {mgrHint && <div style={{ fontSize: '12px', color: 'var(--k-text-muted)', marginTop: '4px' }}>{mgrHint}</div>}
-                      {(deptChanged || mgrChanged) && (deptId || editForm.manager_id) && (
-                        <div data-testid="move-warning" style={{ fontSize: '12px', marginTop: '8px', padding: '8px 10px', borderRadius: 'var(--k-radius-md)', background: 'var(--k-warning-bg, var(--k-bg-input))', border: '1px solid var(--k-warning-border, var(--k-border-default))', color: 'var(--k-text-primary)' }}>
-                          This is a move to {newMgr ? `${newMgr.full_name}'s team` : 'a new team'}. {deptChanged
-                            ? `A different department: ${selectedUser.full_name}'s live KPIs for this quarter end today`
-                            : `If ${selectedUser.full_name} has no PKT process on record, their live KPIs for this quarter end today; with a process on record they carry over`}, and {newMgr?.full_name ?? 'the new manager'} is told at once and has 10 days to choose new KPIs now or from next quarter. KPIs already set for a quarter that has not started close too. If their PKT process changes as well, update it in PKT.
+                      {(mgrOpts?.processes?.length ?? 0) > 0 && (
+                        <div style={{ marginTop: '12px' }}>
+                          <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--k-text-muted)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '6px' }}>PKT process</div>
+                          <select
+                            aria-label="PKT process"
+                            value={editForm.pkt_process_id || ''}
+                            onChange={e => { setEditForm(prev => ({ ...prev, pkt_process_id: e.target.value })); setProcHint(null) }}
+                            disabled={mgrOpts?.can_move === false}
+                            style={{ width: '100%', fontSize: '13px', padding: '8px 12px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-input)', background: 'var(--k-bg-input)', color: 'var(--k-text-primary)', fontFamily: 'var(--k-font-sans)', cursor: 'pointer' }}
+                          >
+                            <option value="">No process</option>
+                            {mgrOpts!.processes!.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+                          </select>
+                          {procHint && <div style={{ fontSize: '12px', color: 'var(--k-text-muted)', marginTop: '4px' }}>{procHint}</div>}
                         </div>
                       )}
+                      {mgrOpts?.can_move === false && (
+                        <div style={{ fontSize: '12px', color: 'var(--k-text-muted)', marginTop: '6px' }}>Only HR moves people (department, manager and PKT process).</div>
+                      )}
+                      {(() => {
+                        const procChanged = (editForm.pkt_process_id || '') !== (selectedUser.pkt_process_id || '')
+                        if (!((deptChanged || mgrChanged || procChanged) && (deptId || editForm.manager_id))) return null
+                        const cross = deptChanged || procChanged || !editForm.pkt_process_id
+                        return (
+                          <div data-testid="move-warning" style={{ fontSize: '12px', marginTop: '8px', padding: '8px 10px', borderRadius: 'var(--k-radius-md)', background: 'var(--k-warning-bg, var(--k-bg-input))', border: '1px solid var(--k-warning-border, var(--k-border-default))', color: 'var(--k-text-primary)' }}>
+                            {cross
+                              ? `This is a move to other work${newMgr ? ` in ${newMgr.full_name}'s team` : ''}: ${selectedUser.full_name}'s live KPIs for this quarter end today, KPIs already set for a quarter that has not started close, and ${newMgr?.full_name ?? 'the new manager'} is told at once and has 10 days to choose new KPIs now or from next quarter.`
+                              : `Same department and PKT process: ${selectedUser.full_name}'s KPIs carry over to ${newMgr?.full_name ?? 'the new manager'}.`}
+                          </div>
+                        )
+                      })()}
                     </div>
                   )
                 })()}

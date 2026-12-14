@@ -36,6 +36,21 @@ test('set by a more senior manager, or locked: shown, not editable', async () =>
   expect(screen.queryByRole('button', { name: /Set it|Change/ })).toBeNull()
 })
 
+test('locked with no blend set: still shown to the manager as KPIs only, with the reason, not editable', async () => {
+  (getReviewComposition as jest.Mock).mockResolvedValue(st({ can_set: false, locked: true, applies: true, reason: 'Locked: a KPI in your team is already live for Q1 2027.' }))
+  render(<ReviewBlend cycleId="c1" />)
+  expect(await screen.findByText('How your team is reviewed in Q1 2027')).toBeInTheDocument()
+  expect(screen.getByText(/KPIs only \(100%\) · Locked: a KPI in your team is already live/)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Set it|Change/ })).toBeNull()
+})
+
+test('nobody reports to you: nothing shown', async () => {
+  (getReviewComposition as jest.Mock).mockResolvedValue(st({ can_set: false, applies: false, reason: 'Nobody reports to you.' }))
+  const { container } = render(<ReviewBlend cycleId="c1" />)
+  await waitFor(() => expect(getReviewComposition).toHaveBeenCalled())
+  expect(container).toBeEmptyDOMElement()
+})
+
 test('breakdown: each part with its weight, evidence-only parts marked, missed tests shown', () => {
   render(<ReviewBreakdown review={{ score: 85.5, kpi_score: 90, set_by: 'Jaspal', parts: [
     { part: 'kpi', weight: 80, evidence: false, value: 90, unit: null, score: 90 },

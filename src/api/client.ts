@@ -401,7 +401,7 @@ export async function getKpiApprovals() {
 // W73: how a manager's team review is scored (KPIs + PKT + learning hours).
 export async function getReviewComposition(cycleId: string) {
   const response = await apiClient.get('/review-composition', { params: { cycle_id: cycleId } })
-  return response.data as { cycle_id: string; cycle_name: string; mine: any; inherited: any; locked: boolean; can_set: boolean; reason: string | null }
+  return response.data as { cycle_id: string; cycle_name: string; mine: any; inherited: any; locked: boolean; can_set: boolean; applies?: boolean; reason: string | null }
 }
 
 export async function saveReviewComposition(data: { cycle_id: string; kpi_weight: number; pkt_weight: number; learning_weight: number;

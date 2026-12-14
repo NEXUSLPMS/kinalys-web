@@ -71,7 +71,8 @@ export default function ReviewBlend({ cycleId }: { cycleId: string | null }) {
     ? [`KPIs ${shown.kpi_weight}%`, shown.pkt_weight > 0 ? `PKT ${shown.pkt_weight}%` : shown.show_pkt ? 'PKT shown' : null,
        shown.learning_weight > 0 ? `learning hours ${shown.learning_weight}%` : shown.show_learning ? 'learning hours shown' : null].filter(Boolean).join(' + ')
     : 'KPIs only (100%)'
-  if (!st.can_set && !st.inherited && !st.mine) return null   // nothing to show someone with no team
+  // Hidden only from someone with no team. A locked or inherited blend is still shown, read-only.
+  if (!st.applies && !st.can_set && !st.inherited && !st.mine) return null
 
   const n = (s: string) => (s.trim() === '' ? NaN : Number(s))
   const total = (n(f.kpi) || 0) + (n(f.pkt) || 0) + (n(f.learning) || 0)

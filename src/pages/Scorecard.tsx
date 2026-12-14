@@ -374,7 +374,7 @@ async function submitProposal(p: KpiSetPayload) {
                             </div>
                             {kpi.description && <div style={{ fontSize: '12px', color: 'var(--k-text-muted)', marginBottom: '4px' }}>{kpi.description}</div>}
                             <div style={{ fontSize: '11px', color: 'var(--k-text-muted)' }}>
-                              Weight: {kpi.weight_pct}% · Target: {withUnit(fmtKpiValue(kpi.target_value, kpi.metric_type), kpi.unit)} · Score: {kpi.score !== null ? `${Number(kpi.score).toFixed(1)}%` : '\u2014'}  
+                              Weight: {Number(kpi.weight_pct)}% · Target: {withUnit(fmtKpiValue(kpi.target_value, kpi.metric_type), kpi.unit)} · Score: {kpi.score !== null ? `${Number(kpi.score).toFixed(1)}%` : '\u2014'}  
                               </div>
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
@@ -449,7 +449,7 @@ async function submitProposal(p: KpiSetPayload) {
                           <td style={{ padding: '10px 12px' }}>
                             <span style={{ fontSize: '11px', fontWeight: 700, color: source?.color }}>{source?.label}</span>
                           </td>
-                          <td style={{ padding: '10px 12px', fontWeight: 700, color: 'var(--k-brand-primary)' }}>{kpi.weight_pct}%</td>
+                          <td style={{ padding: '10px 12px', fontWeight: 700, color: 'var(--k-brand-primary)' }}>{Number(kpi.weight_pct)}%</td>
                           <td style={{ padding: '10px 12px' }}>
                             <span style={{ fontSize: '11px', fontWeight: 700, color: status?.color, background: status?.bg, padding: '2px 8px', borderRadius: '10px' }}>{status?.label}</span>
                           </td>
@@ -699,9 +699,9 @@ async function submitProposal(p: KpiSetPayload) {
                           <td style={{ padding: '10px 12px' }}>
                             <span style={{ fontSize: '11px', fontWeight: 700, color: status?.color, background: status?.bg, padding: '2px 8px', borderRadius: '10px' }}>{status?.label || kpi.status}</span>
                           </td>
-                          <td style={{ padding: '10px 12px', fontWeight: 700, color: 'var(--k-brand-primary)' }}>{kpi.weight_pct}%</td>
-                          <td style={{ padding: '10px 12px' }}>{kpi.target_value ?? '—'}</td>
-                          <td style={{ padding: '10px 12px', fontWeight: 600 }}>{kpi.actual_value ?? '—'}</td>
+                          <td style={{ padding: '10px 12px', fontWeight: 700, color: 'var(--k-brand-primary)' }}>{Number(kpi.weight_pct)}%</td>
+                          <td style={{ padding: '10px 12px' }}>{withUnit(fmtKpiValue(kpi.target_value, kpi.metric_type), kpi.unit)}</td>
+                          <td style={{ padding: '10px 12px', fontWeight: 600 }}>{withUnit(fmtKpiValue(kpi.actual_value, kpi.metric_type), kpi.unit)}</td>
                           <td style={{ padding: '10px 12px', fontWeight: 700, color: getScoreColor(kpi.score, memberScorecard?.bands) }}>{kpi.score !== null ? `${Number(kpi.score).toFixed(1)}%` : '—'}</td>
                           <td style={{ padding: '10px 12px' }}>{rag ? <span style={{ fontSize: '16px' }}>{rag.label}</span> : '—'}</td>
                         </tr>

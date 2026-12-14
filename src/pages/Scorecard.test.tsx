@@ -1,22 +1,23 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import Scorecard from './Scorecard'
-import { getMyScorecard, getTeamScorecards, getReviewCycles, proposeKpi, decideJoinerKpis, getKpiLibrary, getUserScorecard } from '../api/client'
+import { getMyScorecard, getTeamScorecards, getReviewCycles, proposeKpi, decideJoinerKpis, getKpiLibrary, getUserScorecard, getReviewComposition } from '../api/client'
 
 jest.mock('../api/client', () => ({
   getMyScorecard: jest.fn(), updateKpiActual: jest.fn(), getTeamScorecards: jest.fn(), getUserScorecard: jest.fn(),
-  getReviewCycles: jest.fn(), proposeKpi: jest.fn(), logKpiWarningAcknowledged: jest.fn(), decideJoinerKpis: jest.fn(), getKpiLibrary: jest.fn(),
+  getReviewCycles: jest.fn(), proposeKpi: jest.fn(), getReviewComposition: jest.fn(() => Promise.resolve(null)), saveReviewComposition: jest.fn(), logKpiWarningAcknowledged: jest.fn(), decideJoinerKpis: jest.fn(), getKpiLibrary: jest.fn(),
 }))
 jest.mock('../components/AdaptiveLearningCard', () => ({ AdaptiveLearningCard: () => null }))
 const LIB = {
   domains: { contact_centre: 'Contact centre & CX' },
   organisation: [],
   current: [],
+  auto: [{ auto_source: 'pkt_average', name: 'Knowledge test average (PKT)', description: 'Average of the scheduled tests.', metric_type: 'percentage', unit: '%', direction: 'higher', target: 85, amber: 70 }],
   scope: { department: 'Customer Service', areas: ['contact_centre'], auto: true, org_industries: [] },
   rules: { min: 3, max: 5, total_weight: 100 },
   library: [{ id: 'lib-aht', library_key: 'cc_aht', name: 'Average Handle Time (AHT)', description: 'Average time per contact.', formula: '(Talk + hold + ACW) / contacts',
     metric_type: 'numeric', unit: 'sec', direction: 'lower', rag_green_threshold: '360', rag_amber_threshold: '450', domain: 'contact_centre', methodology: 'copc', guardrail_name: 'First Contact Resolution (FCR)' }],
 }
-beforeEach(() => { jest.resetAllMocks(); (getKpiLibrary as jest.Mock).mockResolvedValue(LIB) })
+beforeEach(() => { jest.resetAllMocks(); (getKpiLibrary as jest.Mock).mockResolvedValue(LIB); (getReviewComposition as jest.Mock).mockResolvedValue(null) })
 
 const cycle = { id: 'c1', name: 'Q4 2026', status: 'active', start_date: '2026-10-01', end_date: '2026-12-31' }
 const member = { id: 'u2', full_name: 'Asha Rao', can_propose: true, is_direct_report: true, calculated_score: null, green_kpis: 0, amber_kpis: 0, red_kpis: 0, live_kpis: 0, pending_manager: 0, pending_hr: 0 }
@@ -109,7 +110,9 @@ test('manager: a department with no KPI areas gets no standard KPIs, with who fi
   fireEvent.click(await screen.findByRole('button', { name: /Team/ }))
   fireEvent.click(await screen.findByRole('button', { name: 'Propose KPI' }))
   expect(await screen.findByText(/so there are no standard KPIs to choose from/)).toBeInTheDocument()
-  expect(screen.queryByLabelText('Standard KPI 1')).toBeNull()
+  // Only the KPIs Kinalys measures itself (offered to every department) remain.
+  expect(screen.queryByRole('option', { name: 'Average Handle Time (AHT)' })).toBeNull()
+  expect(screen.getAllByRole('option', { name: 'Knowledge test average (PKT)' }).length).toBeGreaterThan(0)
 })
 
 test('manager: no Propose KPI for the team once the window has closed', async () => {
@@ -184,4 +187,21 @@ test('team member detail: weights, targets and actuals in natural units (15%, 60
   expect(screen.getByText('95%')).toBeInTheDocument()
   expect(screen.getByText('92.5%')).toBeInTheDocument()
   expect(screen.queryByText('60.00')).toBeNull()
+})
+
+test('propose: a KPI measured by Kinalys (PKT average) is picked like any other and sent with its source', async () => {
+  openTeam()
+  ;(getKpiLibrary as jest.Mock).mockResolvedValue({ ...LIB, current: [{ id: 'k1', name: 'Quality', weight_pct: 50, status: 'live' }, { id: 'k2', name: 'CSAT', weight_pct: 30, status: 'live' }] })
+  render(<Scorecard />)
+  fireEvent.click(await screen.findByRole('button', { name: /Team/ }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Propose KPI' }))
+  fireEvent.change(await screen.findByLabelText('Standard KPI 1'), { target: { value: 'auto:pkt_average' } })
+  expect((screen.getByLabelText('KPI name 1') as HTMLInputElement).value).toBe('Knowledge test average (PKT)')
+  expect(screen.getByText(/Filled in by Kinalys/)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Split weight evenly' }))
+  fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Knowledge gaps on the new process.' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Submit 1 KPI' }))
+  await waitFor(() => expect(proposeKpi).toHaveBeenCalledWith(expect.objectContaining({ kpis: [expect.objectContaining({
+    auto_source: 'pkt_average', name: 'Knowledge test average (PKT)', rag_green_threshold: 85, rag_amber_threshold: 70, unit: '%', weight_pct: 20 })] })))
+  expect((proposeKpi as jest.Mock).mock.calls[0][0].kpis[0].template_id).toBeUndefined()
 })

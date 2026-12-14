@@ -20,14 +20,17 @@ interface LibraryData {
   current?: { id: string; name: string; weight_pct: number; status: string }[]
   scope?: { department: string | null; areas: string[]; auto: boolean }
   rules?: { min: number; max: number; total_weight: number }
+  // W73: KPIs Kinalys fills in itself (knowledge tests, learning hours this cycle).
+  auto?: { auto_source: string; name: string; description: string; metric_type: string; unit: string; direction: string; target: number; amber: number }[]
 }
 export interface KpiRow {
+  auto_source?: string
   template_id: string; name: string; description: string; metric_type: string
   target: string; amber: string; unit: string; weight: string
   formula?: string | null; guardrail_name?: string | null; copc_category?: string | null; suggested?: boolean
 }
 export interface KpiSetPayload {
-  kpis: { template_id?: string; name: string; description?: string; metric_type: string; target_value: number;
+  kpis: { template_id?: string; auto_source?: string; name: string; description?: string; metric_type: string; target_value: number;
     rag_green_threshold: number; rag_amber_threshold: number; unit?: string; weight_pct: number }[]
   notes: string
 }
@@ -96,6 +99,14 @@ export default function ProposeKpiSet({ userId, cycleId, personName, submitting,
   function pick(i: number, id: string) {
     if (!data) return
     if (!id) { set(i, { ...EMPTY, weight: rows[i].weight }); return }
+    if (id.startsWith('auto:')) {
+      const a = data.auto?.find((x) => `auto:${x.auto_source}` === id)
+      if (!a) return
+      set(i, { ...EMPTY, weight: rows[i].weight, auto_source: a.auto_source, template_id: '', name: a.name, description: a.description,
+        metric_type: ['percentage', 'numeric'].includes(a.metric_type) ? a.metric_type : 'numeric', target: String(a.target), amber: String(a.amber),
+        unit: a.unit, suggested: true })
+      return
+    }
     const own = data.organisation.find((r) => r.id === id)
     const r = own ?? data.library.find((x) => x.id === id)
     if (!r) return
@@ -119,6 +130,7 @@ export default function ProposeKpiSet({ userId, cycleId, personName, submitting,
       notes: notes.trim(),
       kpis: rows.map((r) => ({
         ...(r.template_id ? { template_id: r.template_id } : {}),
+        ...(r.auto_source ? { auto_source: r.auto_source } : {}),
         name: r.name.trim(), ...(r.description.trim() ? { description: r.description.trim() } : {}),
         metric_type: r.metric_type, target_value: Number(r.target), rag_green_threshold: Number(r.target),
         rag_amber_threshold: Number(r.amber), ...(r.unit.trim() ? { unit: r.unit.trim() } : {}), weight_pct: Number(r.weight),
@@ -171,9 +183,14 @@ export default function ProposeKpiSet({ userId, cycleId, personName, submitting,
                   <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--k-text-primary)' }}>KPI {current.length + i + 1}</div>
                   {rows.length > 1 && <button type="button" className="k-btn k-btn-secondary" aria-label={`Remove KPI ${current.length + i + 1}`} onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))} style={{ padding: '2px 10px', fontSize: '12px' }}>Remove</button>}
                 </div>
-                {data && (data.library.length + data.organisation.length) > 0 && (
-                  <select aria-label={`Standard KPI ${i + 1}`} value={r.template_id} onChange={(e) => pick(i, e.target.value)} style={{ ...field, cursor: 'pointer' }}>
+                {data && (data.library.length + data.organisation.length + (data.auto?.length ?? 0)) > 0 && (
+                  <select aria-label={`Standard KPI ${i + 1}`} value={r.auto_source ? `auto:${r.auto_source}` : r.template_id} onChange={(e) => pick(i, e.target.value)} style={{ ...field, cursor: 'pointer' }}>
                     <option value="">{'\u2014 Write my own, or pick a standard KPI \u2014'}</option>
+                    {data.auto && data.auto.length > 0 && (
+                      <optgroup label="Measured by Kinalys (filled in automatically)">
+                        {data.auto.map((a) => <option key={a.auto_source} value={`auto:${a.auto_source}`}>{a.name}</option>)}
+                      </optgroup>
+                    )}
                     {groups.map((g) => (
                       <optgroup key={g.label} label={g.label}>
                         {g.rows.map((x) => <option key={x.id} value={x.id}>{x.methodology && FRAMEWORK[x.methodology] ? `${x.name} (${FRAMEWORK[x.methodology]})` : x.name}</option>)}
@@ -201,6 +218,7 @@ export default function ProposeKpiSet({ userId, cycleId, personName, submitting,
                   {r.formula && <div><strong>Formula:</strong> {r.formula}</div>}
                   {r.guardrail_name && <div><strong>Watch with:</strong> {r.guardrail_name}, so this KPI is not improved at its expense.</div>}
                   {r.copc_category && <div><strong>COPC:</strong> meets the {r.copc_category} requirement.</div>}
+                  {r.auto_source && <div><strong>Filled in by Kinalys</strong> from {r.auto_source === 'learning_hours' ? 'courses completed this cycle' : 'the scheduled knowledge tests this cycle'}; nobody types its actual.</div>}
                   {r.suggested && <div>The target and minimum are suggestions. Adjust them to your process.</div>}
                 </div>
               </div>

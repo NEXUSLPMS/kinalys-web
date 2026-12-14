@@ -49,6 +49,7 @@ interface TeamMember {
   bands?: Bands
   total_kpis: number
   live_kpis: number
+  ended_kpis?: number   // ended by a move this quarter; still in the quarter's score
   green_kpis: number
   amber_kpis: number
   red_kpis: number
@@ -659,7 +660,7 @@ async function submitProposal(p: KpiSetPayload) {
                               {member.green_kpis === 0 && member.amber_kpis === 0 && member.red_kpis === 0 && <span style={{ fontSize: '11px', color: 'var(--k-text-muted)' }}>No data</span>}
                             </div>
                           </td>
-                          <td style={{ padding: '10px 12px', fontWeight: 600 }}>{member.live_kpis}</td>
+                          <td style={{ padding: '10px 12px', fontWeight: 600 }}>{member.live_kpis}{member.ended_kpis ? <div style={{ fontSize: '11px', fontWeight: 400, color: 'var(--k-text-muted)' }}>{`${member.ended_kpis} ended`}</div> : null}</td>
                           <td style={{ padding: '10px 12px' }}>
                             {(Number(member.pending_manager) + Number(member.pending_hr)) > 0 ? (
                               <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--k-warning-text)', background: 'var(--k-warning-bg)', padding: '2px 8px', borderRadius: '10px' }}>

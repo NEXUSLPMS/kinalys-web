@@ -1,8 +1,8 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import ReviewBlend, { ReviewBreakdown } from './ReviewBlend'
-import { getReviewComposition, saveReviewComposition } from '../api/client'
+import { getReviewComposition, requestBlendUnlock, saveReviewComposition } from '../api/client'
 
-jest.mock('../api/client', () => ({ getReviewComposition: jest.fn(), saveReviewComposition: jest.fn() }))
+jest.mock('../api/client', () => ({ getReviewComposition: jest.fn(), saveReviewComposition: jest.fn(), requestBlendUnlock: jest.fn() }))
 beforeEach(() => { jest.resetAllMocks() })
 
 const st = (o: any = {}) => ({ cycle_id: 'c1', cycle_name: 'Q1 2027', mine: null, inherited: null, locked: false, can_set: true, reason: null, ...o })
@@ -42,6 +42,39 @@ test('locked with no blend set: still shown to the manager as KPIs only, with th
   expect(await screen.findByText('How your team is reviewed in Q1 2027')).toBeInTheDocument()
   expect(screen.getByText(/KPIs only \(100%\) · Locked: a KPI in your team is already live/)).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /Set it|Change/ })).toBeNull()
+})
+
+test('locked: the manager asks HR to unlock it with a genuine reason, then sees it waiting', async () => {
+  (getReviewComposition as jest.Mock)
+    .mockResolvedValueOnce(st({ can_set: false, locked: true, applies: true, can_request_unlock: true, reason: 'Locked: a KPI in your team is already live for Q1 2027.' }))
+    .mockResolvedValueOnce(st({ can_set: false, locked: true, applies: true, can_request_unlock: false, unlock: { id: 'u1', status: 'requested', decision_reason: null, decided_by_name: null },
+      reason: 'Locked: a KPI in your team is already live for Q1 2027.' }))
+  ;(requestBlendUnlock as jest.Mock).mockResolvedValue({ request: { id: 'u1' } })
+  render(<ReviewBlend cycleId="c1" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Ask HR to unlock' }))
+  const send = screen.getByRole('button', { name: 'Send to HR' })
+  fireEvent.change(screen.getByLabelText(/Why the blend must change/), { target: { value: 'pls' } })
+  expect(send).toBeDisabled()
+  const why = 'The business added knowledge tests for the whole team this quarter, so they should count in the review.'
+  fireEvent.change(screen.getByLabelText(/Why the blend must change/), { target: { value: why } })
+  expect(send).toBeEnabled()
+  fireEvent.click(send)
+  await waitFor(() => expect(requestBlendUnlock).toHaveBeenCalledWith('c1', why))
+  expect(await screen.findByText(/waiting for their decision/)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Ask HR to unlock' })).toBeNull()
+})
+
+test('unlocked by HR: editable once; declined: the reason is shown', async () => {
+  (getReviewComposition as jest.Mock).mockResolvedValue(st({ can_set: true, applies: true, unlock: { id: 'u1', status: 'open', decision_reason: null, decided_by_name: 'Chaitali' } }))
+  const { unmount } = render(<ReviewBlend cycleId="c1" />)
+  expect(await screen.findByText(/Chaitali unlocked it for one change/)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Set it' })).toBeInTheDocument()
+  unmount()
+  ;(getReviewComposition as jest.Mock).mockResolvedValue(st({ can_set: false, locked: true, applies: true, unlock: { id: 'u1', status: 'rejected', decision_reason: 'Agreed at the start of the quarter; change it next quarter.', decided_by_name: 'Chaitali' },
+    reason: 'Locked: a KPI in your team is already live for Q1 2027.' }))
+  render(<ReviewBlend cycleId="c1" />)
+  expect(await screen.findByText(/Chaitali did not unlock it: Agreed at the start of the quarter/)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Set it|Ask HR/ })).toBeNull()
 })
 
 test('nobody reports to you: nothing shown', async () => {

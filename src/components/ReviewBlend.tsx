@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
-import { getReviewComposition, saveReviewComposition } from '../api/client'
+import { getReviewComposition, requestBlendUnlock, saveReviewComposition } from '../api/client'
+import { isGenuineNote } from '../utils/genuineNote'
 import { alertBox, btn, card, errText, input, label } from './pkt/ui'
 
 // W73 model B (Sanmeet, 8-9 and 14 Dec 2026): how a manager's team is reviewed this
 // cycle. The KPI score can be blended with the knowledge-test (PKT) average and
 // learning hours, e.g. 90% KPIs + 10% PKT; a part at 0% can still be shown as
 // evidence. Applies to everyone below the manager; a more senior manager's blend
-// wins. Editable until the first KPI in the team goes live, then locked.
+// wins. Editable until the first KPI in the team goes live, then locked. Once locked,
+// the manager may ask HR (with a reason) to unlock it for one change (053).
 
 export interface ReviewPartView { part: 'kpi' | 'pkt' | 'learning'; weight: number; evidence: boolean; value: number | null; unit: string | null; score: number | null; tests?: number; missed?: number; target?: number | null; minimum?: number | null }
 export interface ReviewView { score: number | null; kpi_score: number | null; set_by: string | null; parts: ReviewPartView[] }
@@ -51,6 +53,8 @@ export default function ReviewBlend({ cycleId }: { cycleId: string | null }) {
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
+  const [asking, setAsking] = useState<string | null>(null)   // the unlock reason being written
+  const [tick, setTick] = useState(0)
 
   useEffect(() => {
     if (!cycleId) return
@@ -63,7 +67,7 @@ export default function ReviewBlend({ cycleId }: { cycleId: string | null }) {
         target: m.learning_target === null ? '' : String(m.learning_target), minimum: m.learning_minimum === null ? '' : String(m.learning_minimum) })
     }).catch(() => { if (live) setSt(null) })
     return () => { live = false }
-  }, [cycleId])
+  }, [cycleId, tick])
 
   if (!st) return null
   const shown = st.mine ?? st.inherited
@@ -88,9 +92,21 @@ export default function ReviewBlend({ cycleId }: { cycleId: string | null }) {
         show_pkt: f.showPkt, show_learning: f.showLearning,
         learning_target: learningOn ? n(f.target) : null, learning_minimum: learningOn ? n(f.minimum) : null,
       })
-      setSt({ ...st, mine: r.composition }); setOpen(false); setNotice('Saved. It applies to everyone in your team this cycle.')
+      setSt({ ...st, mine: r.composition }); setOpen(false)
+      setNotice(r.locked_again ? 'Saved. It applies to everyone in your team this cycle and is locked again.' : 'Saved. It applies to everyone in your team this cycle.')
+      if (r.locked_again) setTick((x) => x + 1)
     } catch (e) { setError(errText(e, 'That did not save.')) }
   }
+
+  async function ask() {
+    setError(null); setNotice(null)
+    try {
+      await requestBlendUnlock(cycleId!, (asking ?? '').trim())
+      setAsking(null); setNotice('Sent to HR. You will be told when they decide.'); setTick((x) => x + 1)
+    } catch (e) { setError(errText(e, 'That did not send.')) }
+  }
+  const askProblem = asking === null ? null : isGenuineNote(asking)
+  const u = st.unlock
 
   const num = { ...input, width: '90px' }
   return (
@@ -106,7 +122,26 @@ export default function ReviewBlend({ cycleId }: { cycleId: string | null }) {
           </div>
         </div>
         {st.can_set && !open && <button type="button" style={btn(false)} onClick={() => setOpen(true)}>{st.mine ? 'Change' : 'Set it'}</button>}
+        {st.can_request_unlock && asking === null && <button type="button" style={btn(false)} onClick={() => setAsking('')}>Ask HR to unlock</button>}
       </div>
+      {u?.status === 'requested' && <div style={{ fontSize: '12px', color: 'var(--k-text-muted)', marginTop: '6px' }}>You asked HR to unlock it; waiting for their decision.</div>}
+      {u?.status === 'open' && <div style={{ fontSize: '12px', color: 'var(--k-success-text)', marginTop: '6px' }}>{u.decided_by_name ?? 'HR'} unlocked it for one change. It locks again when you save.</div>}
+      {u?.status === 'rejected' && <div style={{ fontSize: '12px', color: 'var(--k-danger-text)', marginTop: '6px' }}>{u.decided_by_name ?? 'HR'} did not unlock it: {u.decision_reason}</div>}
+      {asking !== null && (
+        <div style={{ marginTop: '12px' }}>
+          <label style={label} htmlFor="rb-unlock">Why the blend must change this cycle (shown to HR)</label>
+          <textarea id="rb-unlock" rows={2} maxLength={1000} style={{ ...input, width: '100%', resize: 'vertical' }}
+            placeholder="e.g. The business added knowledge tests for the whole team this quarter, so they should count in the review."
+            value={asking} onChange={(e) => setAsking(e.target.value)} />
+          <div style={{ fontSize: '11px', marginTop: '4px', color: !asking.trim() ? 'var(--k-text-muted)' : askProblem ? 'var(--k-danger-text)' : 'var(--k-success-text)' }}>
+            {!asking.trim() ? 'HR unlocks it once per cycle, for one change.' : askProblem ?? 'Reason looks good.'}
+          </div>
+          <span style={{ display: 'flex', gap: '6px', marginTop: '8px' }}>
+            <button type="button" style={btn(true, !!askProblem)} disabled={!!askProblem} onClick={ask}>Send to HR</button>
+            <button type="button" style={btn(false)} onClick={() => setAsking(null)}>Cancel</button>
+          </span>
+        </div>
+      )}
       {open && (
         <div style={{ marginTop: '12px' }}>
           <div style={{ fontSize: '12px', color: 'var(--k-text-muted)', marginBottom: '8px' }}>

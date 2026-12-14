@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   getOrgSetup, saveOrgSettings, setOrgSetupProgress, createDepartment, updateDepartment,
-  createDesignation, updateDesignation, getPktProcessMembers,
+  createDesignation, updateDesignation, getPktProcessMembers, suggestKpiAreas,
 } from '../api/client'
 import TimezoneSettings from '../components/TimezoneSettings'
 import BandProposals from '../components/BandProposals'
@@ -86,6 +86,7 @@ export default function OrgSetup({ mode, onNavigate, onFinished }: { mode: 'wiza
                 <div style={{ fontSize: '15px', fontWeight: 700, marginBottom: '6px' }}>{data.organisation.name}</div>
                 <div style={{ fontSize: '12px', color: 'var(--k-text-muted)', marginBottom: '12px' }}>Every date and deadline in Kinalys follows your organisation&rsquo;s timezone. Only the super admin can change it.</div>
                 <TimezoneSettings />
+                <Industries data={data} canEdit={!!data.can.edit} run={run} />
               </div>
             )}
 
@@ -182,8 +183,14 @@ export default function OrgSetup({ mode, onNavigate, onFinished }: { mode: 'wiza
 }
 
 function Departments({ data, people, canEdit, run }: { data: any; people: any[]; canEdit: boolean; run: (fn: () => Promise<any>, ok?: string) => Promise<void> }) {
-  const empty = { name: '', parent_department_id: '', head_user_id: '', methodology: 'general' }
+  const empty = { name: '', parent_department_id: '', head_user_id: '', methodology: 'general', kpi_areas: [] as string[] }
   const [form, setForm] = useState({ ...empty })
+  const domains: Record<string, string> = data.kpi_catalogue?.domains ?? {}
+  // Pre-fill the KPI areas from the name (only while none are ticked).
+  async function suggest(name: string) {
+    if (!name.trim() || form.kpi_areas.length) return
+    try { const r = await suggestKpiAreas(name.trim()); setForm((f) => (f.kpi_areas.length ? f : { ...f, kpi_areas: r.areas })) } catch { /* leave empty: the person picks */ }
+  }
   const [editing, setEditing] = useState<string | null>(null)
   const [edit, setEdit] = useState<any>({})
   const depts = data.departments
@@ -194,11 +201,11 @@ function Departments({ data, people, canEdit, run }: { data: any; people: any[];
     <div style={card}>
       <div style={{ fontSize: '14px', fontWeight: 700, marginBottom: '6px' }}>Departments</div>
       <div style={{ fontSize: '12px', color: 'var(--k-text-muted)', marginBottom: '12px' }}>
-        Set each department&rsquo;s head and how it is measured. Tick your learning department (L&amp;D / T&amp;D) &mdash; its people author courses.
+        Set each department&rsquo;s head, how it is measured and its <strong>KPI areas</strong> &mdash; managers see only the standard KPIs of their team&rsquo;s department&rsquo;s areas. Tick your learning department (L&amp;D / T&amp;D) &mdash; its people author courses.
       </div>
       {canEdit && (
         <div style={{ display: 'grid', gridTemplateColumns: '2fr 1.5fr 1.5fr 1.2fr auto', gap: '8px', alignItems: 'end', marginBottom: '16px' }}>
-          <div><label style={label} htmlFor="d-name">Name</label><input id="d-name" style={input} value={form.name} maxLength={120} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
+          <div><label style={label} htmlFor="d-name">Name</label><input id="d-name" style={input} value={form.name} maxLength={120} onChange={(e) => setForm({ ...form, name: e.target.value })} onBlur={(e) => suggest(e.target.value)} /></div>
           <div><label style={label} htmlFor="d-parent">Part of</label>
             <select id="d-parent" style={input} value={form.parent_department_id} onChange={(e) => setForm({ ...form, parent_department_id: e.target.value })}>
               <option value="">&mdash;</option>{depts.filter((d: any) => d.is_active).map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}
@@ -211,12 +218,15 @@ function Departments({ data, people, canEdit, run }: { data: any; people: any[];
             <select id="d-meth" style={input} value={form.methodology} onChange={(e) => setForm({ ...form, methodology: e.target.value })}>
               {METHODOLOGY.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select></div>
-          <button type="button" style={btn(true, !form.name.trim())} disabled={!form.name.trim()}
-            onClick={() => run(async () => { await createDepartment({ name: form.name, parent_department_id: sel(form.parent_department_id), head_user_id: sel(form.head_user_id), methodology: form.methodology }); setForm({ ...empty }) }, 'Department added.')}>Add</button>
+          <button type="button" style={btn(true, !form.name.trim() || !form.kpi_areas.length)} disabled={!form.name.trim() || !form.kpi_areas.length}
+            onClick={() => run(async () => { await createDepartment({ name: form.name, parent_department_id: sel(form.parent_department_id), head_user_id: sel(form.head_user_id), methodology: form.methodology, kpi_areas: form.kpi_areas }); setForm({ ...empty }) }, 'Department added.')}>Add</button>
+          <div style={{ gridColumn: '1 / -1' }}>
+            <AreaPicker domains={domains} value={form.kpi_areas} onChange={(v) => setForm({ ...form, kpi_areas: v })} idPrefix="new" />
+          </div>
         </div>
       )}
       <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-        <thead><tr><th style={th}>Department</th><th style={th}>Part of</th><th style={th}>Head</th><th style={th}>Measured by</th><th style={th}>Learning</th><th style={th}>People</th><th style={th}></th></tr></thead>
+        <thead><tr><th style={th}>Department</th><th style={th}>Part of</th><th style={th}>Head</th><th style={th}>Measured by</th><th style={th}>KPI areas</th><th style={th}>Learning</th><th style={th}>People</th><th style={th}></th></tr></thead>
         <tbody>
           {depts.map((d: any) => editing === d.id ? (
             <tr key={d.id}>
@@ -227,11 +237,14 @@ function Departments({ data, people, canEdit, run }: { data: any; people: any[];
                 <option value="">&mdash;</option>{people.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}</select></td>
               <td style={td}><select aria-label="Measured by" style={input} value={edit.methodology ?? 'general'} onChange={(e) => setEdit({ ...edit, methodology: e.target.value })}>
                 {METHODOLOGY.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></td>
+              <td style={td}><AreaPicker domains={domains} value={edit.kpi_areas ?? []} onChange={(v) => setEdit({ ...edit, kpi_areas: v })} idPrefix={d.id} />
+                {areasChanging(d, edit) && <textarea aria-label="Reason for the KPI area change" style={{ ...input, marginTop: '6px', resize: 'vertical' }} rows={2} maxLength={1000}
+                  value={edit.reason ?? ''} onChange={(e) => setEdit({ ...edit, reason: e.target.value })} placeholder="Reason for the change (required)" />}</td>
               <td style={td}><input type="checkbox" aria-label="Learning department" checked={!!edit.is_learning_team} onChange={(e) => setEdit({ ...edit, is_learning_team: e.target.checked })} /></td>
               <td style={td}>{d.member_count}</td>
               <td style={td}><span style={{ display: 'flex', gap: '6px' }}>
-                <button type="button" style={btn(true)} onClick={() => run(async () => {
-                  await updateDepartment(d.id, { name: edit.name, parent_department_id: sel(edit.parent_department_id ?? ''), head_user_id: sel(edit.head_user_id ?? ''), methodology: edit.methodology, is_learning_team: !!edit.is_learning_team })
+                <button type="button" style={btn(true, areasChanging(d, edit) && !(edit.reason ?? '').trim())} disabled={areasChanging(d, edit) && !(edit.reason ?? '').trim()} onClick={() => run(async () => {
+                  await updateDepartment(d.id, { name: edit.name, parent_department_id: sel(edit.parent_department_id ?? ''), head_user_id: sel(edit.head_user_id ?? ''), methodology: edit.methodology, is_learning_team: !!edit.is_learning_team, ...((edit.kpi_areas ?? []).length ? { kpi_areas: edit.kpi_areas } : {}), ...(areasChanging(d, edit) ? { reason: (edit.reason ?? '').trim() } : {}) })
                   setEditing(null)
                 }, 'Saved.')}>Save</button>
                 <button type="button" style={btn(false)} onClick={() => setEditing(null)}>Cancel</button></span></td>
@@ -242,16 +255,74 @@ function Departments({ data, people, canEdit, run }: { data: any; people: any[];
               <td style={td}>{d.parent_department_id ? byId[d.parent_department_id]?.name ?? '\u2014' : '\u2014'}</td>
               <td style={td}>{d.head_name ?? <span style={{ color: 'var(--k-text-muted)' }}>Not set</span>}</td>
               <td style={td}>{METHODOLOGY.find(([v]) => v === (d.methodology ?? 'general'))?.[1]}</td>
+              <td style={td}>{(d.kpi_areas_effective ?? []).length
+                ? <>{(d.kpi_areas_effective as string[]).map((a) => domains[a] ?? a).join(', ')}{d.kpi_areas_auto && <span style={{ color: 'var(--k-text-muted)' }}> (from the name)</span>}</>
+                : <span style={{ color: 'var(--k-danger-text)' }}>Not set</span>}</td>
               <td style={td}>{d.is_learning_team ? '\u2713' : ''}</td>
               <td style={td}>{d.member_count}</td>
               <td style={td}>{canEdit && <span style={{ display: 'flex', gap: '6px' }}>
-                <button type="button" style={btn(false)} onClick={() => { setEditing(d.id); setEdit({ ...d }) }}>Edit</button>
+                <button type="button" style={btn(false)} onClick={() => { setEditing(d.id); setEdit({ ...d, kpi_areas: d.kpi_areas ?? d.kpi_areas_effective ?? [] }) }}>Edit</button>
                 <button type="button" style={btn(false)} onClick={() => run(() => updateDepartment(d.id, { is_active: !d.is_active }), d.is_active ? 'Department switched off.' : 'Department switched on.')}>{d.is_active ? 'Switch off' : 'Switch on'}</button>
               </span>}</td>
             </tr>
           ))}
         </tbody>
       </table>
+    </div>
+  )
+}
+
+// Areas already picked (not just suggested by the name) need a reason to change.
+const areasChanging = (d: any, edit: any) => !!d.kpi_areas && (edit.kpi_areas ?? []).length > 0
+  && [...edit.kpi_areas].sort().join() !== [...d.kpi_areas].sort().join()
+
+// The KPI areas a department works in (library domains): ticked boxes, scrollable.
+function AreaPicker({ domains, value, onChange, idPrefix }: { domains: Record<string, string>; value: string[]; onChange: (v: string[]) => void; idPrefix: string }) {
+  return (
+    <fieldset style={{ border: '1px solid var(--k-border-default)', borderRadius: 'var(--k-radius-md)', padding: '8px 10px', margin: 0, minWidth: '220px' }}>
+      <legend style={{ ...label, padding: '0 4px' }}>KPI areas ({value.length})</legend>
+      <div style={{ maxHeight: '150px', overflowY: 'auto', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '2px 12px' }}>
+        {Object.entries(domains).map(([k, l]) => (
+          <label key={k} htmlFor={`${idPrefix}-area-${k}`} style={{ fontSize: '12px', display: 'flex', gap: '6px', alignItems: 'center', cursor: 'pointer' }}>
+            <input id={`${idPrefix}-area-${k}`} type="checkbox" checked={value.includes(k)} onChange={(e) => onChange(e.target.checked ? [...value, k] : value.filter((x) => x !== k))} />{l}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  )
+}
+
+// The organisation's industries: they narrow the standard KPIs every manager sees to
+// universal ones plus these industries' own. Set by the super admin at onboarding; HR
+// may correct them, giving a reason (kept with the change, audited).
+function Industries({ data, canEdit, run }: { data: any; canEdit: boolean; run: (fn: () => Promise<any>, ok?: string) => Promise<void> }) {
+  const all: Record<string, string> = data.kpi_catalogue?.industries ?? {}
+  const saved: string[] = data.settings.industries ?? []
+  const [picked, setPicked] = useState<string[]>(saved)
+  const [why, setWhy] = useState('')
+  const changing = saved.length > 0 && [...picked].sort().join() !== [...saved].sort().join()
+  return (
+    <div style={{ marginTop: '18px' }}>
+      <div style={{ fontSize: '14px', fontWeight: 700, marginBottom: '4px' }}>Industry</div>
+      <div style={{ fontSize: '12px', color: 'var(--k-text-muted)', marginBottom: '8px' }}>
+        What your organisation does (up to 5). Managers see the standard KPIs for your industry, not every industry&rsquo;s. {canEdit ? 'Changing it later needs a reason, recorded with the change.' : 'Only HR admins and the super admin can change this.'}
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '4px 12px', marginBottom: '10px' }}>
+        {Object.entries(all).map(([k, l]) => (
+          <label key={k} style={{ fontSize: '13px', display: 'flex', gap: '6px', alignItems: 'center' }}>
+            <input type="checkbox" aria-label={l} disabled={!canEdit || (!picked.includes(k) && picked.length >= 5)} checked={picked.includes(k)}
+              onChange={(e) => setPicked(e.target.checked ? [...picked, k] : picked.filter((x) => x !== k))} />{l}
+          </label>
+        ))}
+      </div>
+      {canEdit && changing && (
+        <div style={{ marginBottom: '8px' }}>
+          <label style={label} htmlFor="ind-why">Reason for the change *</label>
+          <textarea id="ind-why" style={{ ...input, resize: 'vertical' }} rows={2} maxLength={1000} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="What was wrong, or what changed in the business?" />
+        </div>
+      )}
+      {canEdit && <button type="button" style={btn(true, !picked.length || (changing && !why.trim()))} disabled={!picked.length || (changing && !why.trim())}
+        onClick={() => run(async () => { await saveOrgSettings(changing ? { industries: picked, reason: why.trim() } : { industries: picked }); setWhy('') }, 'Industry saved.')}>Save industry</button>}
     </div>
   )
 }

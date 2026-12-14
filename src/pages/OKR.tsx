@@ -84,20 +84,24 @@ export default function OKR() {
   const [filterTier, setFilterTier] = useState<string>('all')
   const [newObjective, setNewObjective] = useState({ tier: 'company', title: '', description: '', department_id: '' })
   // OKR templates (migration 047): key results written "from X to Y" with a guardrail each.
-  type TmplKr = { title: string; metric_type: string; unit: string; direction: string; guardrail: string; start: string; target: string }
+  type TmplKr = { title: string; metric_type: string; unit: string; direction: string; kpi_name?: string; start: string; target: string }
   const [okrTemplates, setOkrTemplates] = useState<Awaited<ReturnType<typeof getOkrTemplates>>['templates'] | null>(null)
   const [tmplKrs, setTmplKrs] = useState<TmplKr[]>([])
+  const [tmplGuide, setTmplGuide] = useState<{ guardrails: string[]; initiatives: string[] } | null>(null)
   useEffect(() => {
     if (!showAddObjective || okrTemplates) return
     getOkrTemplates().then(d => setOkrTemplates(d.templates)).catch(() => setOkrTemplates([]))
   }, [showAddObjective, okrTemplates])
   function pickOkrTemplate(id: string) {
     const t = okrTemplates?.find(x => x.id === id)
-    if (!t) { setTmplKrs([]); return }
+    if (!t) { setTmplKrs([]); setTmplGuide(null); return }
+    const guardrails = (t.guardrails ?? []).map(g => g.name || g.key)
+    const initiatives = t.initiatives ?? []
     setNewObjective(prev => ({
       ...prev, title: t.objective,
-      description: 'Guardrails: ' + t.key_results.map(k => `${k.title} \u2192 watch ${k.guardrail}`).join('; ') + '.',
+      description: [guardrails.length ? `Guardrails (keep healthy): ${guardrails.join(', ')}.` : '', initiatives.length ? `Initiatives: ${initiatives.join('; ')}.` : ''].filter(Boolean).join(' '),
     }))
+    setTmplGuide({ guardrails, initiatives })
     setTmplKrs(t.key_results.map(k => ({ ...k, start: '', target: '' })))
   }
   const [newKR, setNewKR] = useState({ title: '', current_value: 0, target_value: 100, tier: 'department', own_weight_pct: 70, dependency_weight_pct: 30 })
@@ -171,6 +175,7 @@ export default function OKR() {
       setObjectives(prev => [{ ...data.objective, kr_count: (data.objective.kr_count ?? 0) + filled.length }, ...prev])
       setShowAddObjective(false)
       setTmplKrs([])
+      setTmplGuide(null)
       setNewObjective({ tier: 'company', title: '', description: '', department_id: '' })
     } catch (err: any) {
       setError(err.response?.data?.message || err.message)
@@ -285,7 +290,11 @@ export default function OKR() {
                 <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--k-text-muted)', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '1px' }}>Start from a template (optional)</div>
                 <select aria-label="OKR template" defaultValue="" onChange={e => pickOkrTemplate(e.target.value)} style={{ width: '100%', fontSize: '13px', padding: '8px 12px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-input)', background: 'var(--k-bg-input)', color: 'var(--k-text-primary)', fontFamily: 'var(--k-font-sans)', cursor: 'pointer' }}>
                   <option value="">{'\u2014 Write my own \u2014'}</option>
-                  {okrTemplates.map(t => <option key={t.id} value={t.id}>{`${t.domain}: ${t.objective}`}</option>)}
+                  {Array.from(new Set(okrTemplates.map(t => t.domain))).map(focus => (
+                    <optgroup key={focus} label={focus}>
+                      {okrTemplates.filter(t => t.domain === focus).map(t => <option key={t.id} value={t.id}>{`${t.objective} (${t.tier ?? 'any'})`}</option>)}
+                    </optgroup>
+                  ))}
                 </select>
               </div>
             )}
@@ -337,13 +346,15 @@ export default function OKR() {
                   <div key={k.title} style={{ display: 'grid', gridTemplateColumns: '1fr 90px 90px', gap: '8px', alignItems: 'center', marginBottom: '6px' }}>
                     <div style={{ fontSize: '13px', color: 'var(--k-text-primary)' }}>
                       {k.title} <span style={{ color: 'var(--k-text-muted)' }}>({k.unit}, {k.direction === 'lower' ? 'lower is better' : 'higher is better'})</span>
-                      <div style={{ fontSize: '11px', color: 'var(--k-text-muted)' }}>Guardrail: {k.guardrail}</div>
+                      {k.kpi_name && <div style={{ fontSize: '11px', color: 'var(--k-text-muted)' }}>Moves KPI: {k.kpi_name}</div>}
                     </div>
                     <input type="number" aria-label={`${k.title} from`} placeholder="From X" value={k.start} onChange={e => setTmplKrs(prev => prev.map((x, j) => j === i ? { ...x, start: e.target.value } : x))} style={{ fontSize: '13px', padding: '6px 8px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-input)', background: 'var(--k-bg-input)', color: 'var(--k-text-primary)' }} />
                     <input type="number" aria-label={`${k.title} to`} placeholder="To Y" value={k.target} onChange={e => setTmplKrs(prev => prev.map((x, j) => j === i ? { ...x, target: e.target.value } : x))} style={{ fontSize: '13px', padding: '6px 8px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-input)', background: 'var(--k-bg-input)', color: 'var(--k-text-primary)' }} />
                   </div>
                 ))}
                 <div style={{ fontSize: '11px', color: 'var(--k-text-muted)' }}>Key results left blank are not added; you can add them later.</div>
+                {tmplGuide && tmplGuide.guardrails.length > 0 && <div style={{ fontSize: '12px', color: 'var(--k-text-secondary)', marginTop: '8px' }}><strong>Guardrails (keep healthy):</strong> {tmplGuide.guardrails.join(', ')}</div>}
+                {tmplGuide && tmplGuide.initiatives.length > 0 && <div style={{ fontSize: '12px', color: 'var(--k-text-secondary)', marginTop: '4px' }}><strong>Example initiatives:</strong> {tmplGuide.initiatives.join('; ')}</div>}
               </div>
             )}
             <div style={{ display: 'flex', gap: '8px' }}>

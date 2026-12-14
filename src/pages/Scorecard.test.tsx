@@ -10,6 +10,9 @@ jest.mock('../components/AdaptiveLearningCard', () => ({ AdaptiveLearningCard: (
 const LIB = {
   domains: { contact_centre: 'Contact centre & CX' },
   organisation: [],
+  current: [],
+  scope: { department: 'Customer Service', areas: ['contact_centre'], auto: true, org_industries: [] },
+  rules: { min: 3, max: 5, total_weight: 100 },
   library: [{ id: 'lib-aht', library_key: 'cc_aht', name: 'Average Handle Time (AHT)', description: 'Average time per contact.', formula: '(Talk + hold + ACW) / contacts',
     metric_type: 'numeric', unit: 'sec', direction: 'lower', rag_green_threshold: '360', rag_amber_threshold: '450', domain: 'contact_centre', methodology: 'copc', guardrail_name: 'First Contact Resolution (FCR)' }],
 }
@@ -28,47 +31,85 @@ test('HR after the window: the banner offers the exception', async () => {
   expect(screen.getByText(/As HR you can still add one as an exception/)).toBeInTheDocument()
 })
 
-test('manager: proposes a KPI for a team member while the window is open', async () => {
+const openTeam = () => {
   (getReviewCycles as jest.Mock).mockResolvedValue({ cycles: [cycle] })
   ;(getMyScorecard as jest.Mock).mockResolvedValue({ cycle, kpis: [], scorecard: null, calculated_score: null, proposal_window_open: false })
   ;(getTeamScorecards as jest.Mock).mockResolvedValue({ team: [member], cycle_id: 'c1', proposal_window_open: true, proposals_close: '2099-01-09' })
   ;(proposeKpi as jest.Mock).mockResolvedValue({})
+}
+const fill = (i: number, name: string, target: string, amber: string, weight: string) => {
+  fireEvent.change(screen.getByLabelText(`KPI name ${i}`), { target: { value: name } })
+  fireEvent.change(screen.getByLabelText(`Target ${i}`), { target: { value: target } })
+  fireEvent.change(screen.getByLabelText(`Minimum ${i}`), { target: { value: amber } })
+  fireEvent.change(screen.getByLabelText(`Weight ${i}`), { target: { value: weight } })
+}
+
+test('manager: proposes 3 to 5 KPIs for a team member at once, weights totalling 100%', async () => {
+  openTeam()
   render(<Scorecard />)
   fireEvent.click(await screen.findByRole('button', { name: /Team/ }))
   fireEvent.click(await screen.findByRole('button', { name: 'Propose KPI' }))
-  expect(screen.getByText(/goes to your manager for approval/)).toBeInTheDocument()
-  fireEvent.change(screen.getByPlaceholderText('e.g. Customer Retention Rate'), { target: { value: 'Quality' } })
-  fireEvent.change(screen.getByPlaceholderText('e.g. 90'), { target: { value: '90' } })
-  fireEvent.change(screen.getByPlaceholderText(/Why should this KPI be added/), { target: { value: 'Quality is the main gap for this role.' } })
-  // The minimum (amber) is required so the KPI can be scored.
-  fireEvent.click(screen.getByRole('button', { name: 'Submit Proposal' }))
-  expect(await screen.findByText(/Minimum \(amber\) is required/)).toBeInTheDocument()
-  expect(proposeKpi).not.toHaveBeenCalled()
-  fireEvent.change(screen.getByLabelText('Minimum (amber)'), { target: { value: '80' } })
-  expect(screen.getByText(/Higher is better/)).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Submit Proposal' }))
-  await waitFor(() => expect(proposeKpi).toHaveBeenCalledWith(expect.objectContaining({ user_id: 'u2', review_cycle_id: 'c1', name: 'Quality', target_value: 90, rag_green_threshold: 90, rag_amber_threshold: 80 })))
-  expect((proposeKpi as jest.Mock).mock.calls[0][0].template_id).toBeUndefined()
+  expect(await screen.findByText('Propose KPIs for Asha Rao')).toBeInTheDocument()
+  await waitFor(() => expect(getKpiLibrary).toHaveBeenCalledWith('u2', 'c1'))
+  // Three rows to start (the minimum); the department's areas are named.
+  expect(await screen.findByTestId('kpi-row-2')).toBeInTheDocument()
+  expect(screen.getByText(/Standard KPIs for/)).toBeInTheDocument()
+  fill(1, 'Quality', '90', '80', '40')
+  fill(2, 'CSAT', '85', '75', '30')
+  fill(3, 'Attendance', '98', '95', '20')
+  fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Quality is the main gap for this role.' } })
+  expect(screen.getByTestId('weight-total')).toHaveTextContent('Total weight: 90% of 100%')
+  const submit = screen.getByRole('button', { name: 'Submit 3 KPIs' })
+  expect(submit).toBeDisabled()
+  fireEvent.change(screen.getByLabelText('Weight 3'), { target: { value: '30' } })
+  expect(submit).toBeEnabled()
+  // Up to 5: add a fourth, then the even split keeps 100%.
+  fireEvent.click(screen.getByRole('button', { name: '+ Add KPI' }))
+  fill(4, 'Schedule adherence', '95', '90', '')
+  fireEvent.click(screen.getByRole('button', { name: 'Split weight evenly' }))
+  expect(screen.getByTestId('weight-total')).toHaveTextContent('Total weight: 100% of 100%')
+  fireEvent.click(screen.getByRole('button', { name: '+ Add KPI' }))
+  expect(screen.queryByRole('button', { name: '+ Add KPI' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Remove KPI 5' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Submit 4 KPIs' }))
+  await waitFor(() => expect(proposeKpi).toHaveBeenCalledTimes(1))
+  const sent = (proposeKpi as jest.Mock).mock.calls[0][0]
+  expect([sent.user_id, sent.review_cycle_id, sent.notes]).toEqual(['u2', 'c1', 'Quality is the main gap for this role.'])
+  expect(sent.kpis.map((k: any) => [k.name, k.weight_pct, k.rag_green_threshold, k.rag_amber_threshold])).toEqual(
+    [['Quality', 25, 90, 80], ['CSAT', 25, 85, 75], ['Attendance', 25, 98, 95], ['Schedule adherence', 25, 95, 90]])
+  expect(sent.kpis[0].template_id).toBeUndefined()
 })
 
-test('manager: picking a standard KPI fills the form (lower is better), shows formula and guardrail, and sends the template', async () => {
-  (getReviewCycles as jest.Mock).mockResolvedValue({ cycles: [cycle] })
-  ;(getMyScorecard as jest.Mock).mockResolvedValue({ cycle, kpis: [], scorecard: null, calculated_score: null, proposal_window_open: false })
-  ;(getTeamScorecards as jest.Mock).mockResolvedValue({ team: [member], cycle_id: 'c1', proposal_window_open: true, proposals_close: '2099-01-09' })
-  ;(proposeKpi as jest.Mock).mockResolvedValue({})
+test('manager: a standard KPI fills its row (lower is better), shows formula and guardrail, and sends the template; existing KPIs count', async () => {
+  openTeam()
+  ;(getKpiLibrary as jest.Mock).mockResolvedValue({ ...LIB, current: [{ id: 'k1', name: 'Quality', weight_pct: 50, status: 'live' }, { id: 'k2', name: 'CSAT', weight_pct: 30, status: 'pending_manager' }] })
   render(<Scorecard />)
   fireEvent.click(await screen.findByRole('button', { name: /Team/ }))
   fireEvent.click(await screen.findByRole('button', { name: 'Propose KPI' }))
-  await waitFor(() => expect(getKpiLibrary).toHaveBeenCalledWith('u2'))
-  fireEvent.change(await screen.findByLabelText('Standard KPI'), { target: { value: 'lib-aht' } })
+  // Two already there: one row to reach the minimum of 3; 80% already taken.
+  expect(await screen.findByText(/Already proposed or approved/)).toBeInTheDocument()
+  expect(screen.queryByTestId('kpi-row-1')).toBeNull()
+  fireEvent.change(screen.getByLabelText('Standard KPI 1'), { target: { value: 'lib-aht' } })
   expect(screen.getByDisplayValue('Average Handle Time (AHT)')).toBeInTheDocument()
   expect(screen.getByText(/Watch with:/)).toBeInTheDocument()
   expect(screen.getByText(/are suggestions/)).toBeInTheDocument()
   expect(screen.getByText(/Lower is better/)).toBeInTheDocument()
-  fireEvent.change(screen.getByPlaceholderText(/Why should this KPI be added/), { target: { value: 'Handle time is above plan.' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Submit Proposal' }))
-  await waitFor(() => expect(proposeKpi).toHaveBeenCalledWith(expect.objectContaining({
-    name: 'Average Handle Time (AHT)', template_id: 'lib-aht', target_value: 360, rag_green_threshold: 360, rag_amber_threshold: 450, unit: 'sec', metric_type: 'numeric' })))
+  fireEvent.click(screen.getByRole('button', { name: 'Split weight evenly' }))
+  expect(screen.getByTestId('weight-total')).toHaveTextContent('Total weight: 100% of 100% (incl. 80% already proposed or approved)')
+  fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Handle time is above plan.' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Submit 1 KPI' }))
+  await waitFor(() => expect(proposeKpi).toHaveBeenCalledWith(expect.objectContaining({ user_id: 'u2', kpis: [expect.objectContaining({
+    name: 'Average Handle Time (AHT)', template_id: 'lib-aht', target_value: 360, rag_green_threshold: 360, rag_amber_threshold: 450, unit: 'sec', metric_type: 'numeric', weight_pct: 20 })] })))
+})
+
+test('manager: a department with no KPI areas gets no standard KPIs, with who fixes it', async () => {
+  openTeam()
+  ;(getKpiLibrary as jest.Mock).mockResolvedValue({ ...LIB, library: [], domains: {}, scope: { department: 'Team Alpha', areas: [], auto: true, org_industries: [] } })
+  render(<Scorecard />)
+  fireEvent.click(await screen.findByRole('button', { name: /Team/ }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Propose KPI' }))
+  expect(await screen.findByText(/so there are no standard KPIs to choose from/)).toBeInTheDocument()
+  expect(screen.queryByLabelText('Standard KPI 1')).toBeNull()
 })
 
 test('manager: no Propose KPI for the team once the window has closed', async () => {
@@ -114,7 +155,7 @@ test('manager: "KPIs this quarter" for a joiner allows Propose after the window,
   fireEvent.click(await screen.findByRole('button', { name: /Team/ }))
   expect(await screen.findByText(/KPIs this quarter/)).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Propose KPI' }))
-  expect(screen.getByText(/new joiner: propose by 20 Dec 2026, approval within 2 days/)).toBeInTheDocument()
+  expect(await screen.findByText(/New joiner: propose by 20 Dec 2026, approval within 2 days/)).toBeInTheDocument()
 })
 
 test('manager: a joiner on next quarter has no Propose', async () => {

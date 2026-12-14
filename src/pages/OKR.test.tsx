@@ -9,10 +9,10 @@ jest.mock('../api/client', () => ({
   getOkrSummary: jest.fn(), getDepartments: jest.fn(),
 }))
 
-const TEMPLATES = { templates: [{ id: 't1', library_key: 'okr_cx_first_time', domain: 'Contact centre & CX', objective: 'Resolve customers’ issues the first time', key_results: [
-  { title: 'Raise first contact resolution', metric_type: 'percentage', unit: '%', direction: 'higher', guardrail: 'Average handle time' },
-  { title: 'Cut repeat contact rate', metric_type: 'percentage', unit: '%', direction: 'lower', guardrail: 'Customer satisfaction (CSAT)' },
-] }] }
+const TEMPLATES = { templates: [{ id: 't1', library_key: 'okr_cx_first_time', domain: 'Customer experience transformation', tier: 'functional', objective: 'Resolve customers\u2019 issues the first time', key_results: [
+  { title: 'Raise first contact resolution', kpi_key: 'cc_fcr', kpi_name: 'First Contact Resolution (FCR)', metric_type: 'percentage', unit: '%', direction: 'higher' },
+  { title: 'Cut repeat contact rate', kpi_key: 'cc_repeat', kpi_name: 'Repeat Contact Rate', metric_type: 'percentage', unit: '%', direction: 'lower' },
+], guardrails: [{ key: 'cc_aht', name: 'Average Handle Time (AHT)' }], initiatives: ['Redesign the top 10 contact journeys'] }] }
 
 beforeEach(() => {
   jest.resetAllMocks()
@@ -28,14 +28,15 @@ test('an OKR template fills the objective and guardrails; only key results with 
   render(<ToastProvider><OKR /></ToastProvider>)
   fireEvent.click(await screen.findByRole('button', { name: '+ Add Objective' }))
   fireEvent.change(await screen.findByLabelText('OKR template'), { target: { value: 't1' } })
-  expect(screen.getByDisplayValue('Resolve customers’ issues the first time')).toBeInTheDocument()
-  expect(screen.getByText('Guardrail: Average handle time')).toBeInTheDocument()
+  expect(screen.getByDisplayValue('Resolve customers\u2019 issues the first time')).toBeInTheDocument()
+  expect(screen.getByText('Moves KPI: First Contact Resolution (FCR)')).toBeInTheDocument()
+  expect(screen.getByText(/Example initiatives:/)).toBeInTheDocument()
   expect(screen.getByText(/lower is better/)).toBeInTheDocument()
   fireEvent.change(screen.getByLabelText('Raise first contact resolution from'), { target: { value: '68' } })
   fireEvent.change(screen.getByLabelText('Raise first contact resolution to'), { target: { value: '78' } })
   fireEvent.click(screen.getByRole('button', { name: '+ Create Objective' }))
   await waitFor(() => expect(createKeyResult).toHaveBeenCalledTimes(1))
-  expect(createOkrObjective).toHaveBeenCalledWith(expect.objectContaining({ title: 'Resolve customers’ issues the first time', description: expect.stringContaining('watch Average handle time') }))
+  expect(createOkrObjective).toHaveBeenCalledWith(expect.objectContaining({ title: 'Resolve customers\u2019 issues the first time', description: expect.stringContaining('Guardrails (keep healthy): Average Handle Time (AHT)') }))
   expect(createKeyResult).toHaveBeenCalledWith('o1', expect.objectContaining({
     title: 'Raise first contact resolution from 68% to 78%', start_value: 68, current_value: 68, target_value: 78, metric_type: 'percentage' }))
 })

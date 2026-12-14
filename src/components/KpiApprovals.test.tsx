@@ -19,6 +19,7 @@ test('approver: one card per person with the whole set; approves all at once', a
   expect(screen.getAllByText(/Quality is the main gap/)).toHaveLength(2)
   expect(screen.getByTestId('set-total-u1')).toHaveTextContent('3 KPIs, total weight 100%')
   expect(screen.getByText('360 sec')).toBeInTheDocument()
+  expect(screen.getAllByText('90%').length).toBeGreaterThan(0)
   expect(screen.getAllByText('Lower')).toHaveLength(1)
   // One KPI at 100% is not a set (3-5): approve disabled.
   expect(screen.getByRole('button', { name: 'Approve all 1' })).toBeDisabled()

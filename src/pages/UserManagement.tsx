@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
-import { getManagedUsers, updateManagedUser, getDepartments, getDesignations, softDeleteUser, suggestBriefsForUser } from '../api/client'
+import { getManagedUsers, updateManagedUser, getDepartments, getDesignations, softDeleteUser, suggestBriefsForUser, getManagerOptions } from '../api/client'
+import { fmtDay } from '../utils/dates'
 import { useViewAs } from '../contexts/ViewAs'
 import { MarkAsDepartedModal } from '../components/MarkAsDepartedModal'
 import { BriefViewerModal } from '../components/BriefViewerModal'
@@ -70,6 +71,11 @@ export default function UserManagement() {
 
   // Edit form
   const [editForm, setEditForm] = useState<Partial<ManagedUser>>({})
+  // Who someone can report to; loaded when the form first opens (14 Dec 2026).
+  const [mgrOpts, setMgrOpts] = useState<Awaited<ReturnType<typeof getManagerOptions>> | null>(null)
+  const [mgrHint, setMgrHint] = useState<string | null>(null)
+  const [modalError, setModalError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
 
   // Onboarding hook — map of department_id -> ready brief suggestions
   const [deptBriefs, setDeptBriefs] = useState<Record<string, BriefSuggestion[]>>({})
@@ -153,8 +159,29 @@ export default function UserManagement() {
       employment_status: user.employment_status,
       department_id: user.department_id || '',
       designation_id: user.designation_id || '',
+      manager_id: user.manager_id || '',
       is_learning_team: !!user.is_learning_team,
     })
+    setMgrHint(null); setModalError(null)
+    if (!mgrOpts) getManagerOptions().then(setMgrOpts).catch(() => setMgrOpts({ managers: [], heads: [] }))
+  }
+
+  // A new department suggests its manager: the head, or the only manager there;
+  // with several, HR chooses (the move needs a manager).
+  function changeDepartment(deptId: string) {
+    if (!selectedUser) return
+    if (deptId === (selectedUser.department_id || '')) {
+      setEditForm(prev => ({ ...prev, department_id: deptId, manager_id: selectedUser.manager_id || '' })); setMgrHint(null); return
+    }
+    const dept = departments.find((d: any) => d.id === deptId)
+    const inDept = (mgrOpts?.managers ?? []).filter(m => m.department_id === deptId && m.id !== selectedUser.id)
+    const head = mgrOpts?.heads?.find(h => h.department_id === deptId)?.head_user_id
+    const pick = head && head !== selectedUser.id ? head : inDept.length === 1 ? inDept[0].id : ''
+    setEditForm(prev => ({ ...prev, department_id: deptId, manager_id: deptId ? pick : prev.manager_id }))
+    setMgrHint(!deptId ? null
+      : pick ? `${(mgrOpts?.managers?.find(m => m.id === pick)?.full_name) ?? 'The manager'} suggested (${head === pick ? 'head of ' : 'manager in '}${dept?.name ?? 'the department'}). Change it if they report to someone else.`
+      : inDept.length > 1 ? `${dept?.name ?? 'This department'} has ${inDept.length} managers: choose who ${selectedUser.full_name} reports to.`
+      : `${dept?.name ?? 'This department'} has no manager yet: choose who ${selectedUser.full_name} reports to.`)
   }
 
   async function saveUser() {
@@ -167,22 +194,33 @@ export default function UserManagement() {
       const original: Record<string, any> = {
         full_name: selectedUser.full_name, role: selectedUser.role, employment_status: selectedUser.employment_status,
         department_id: selectedUser.department_id || '', designation_id: selectedUser.designation_id || '',
-        is_learning_team: !!selectedUser.is_learning_team,
+        manager_id: selectedUser.manager_id || '', is_learning_team: !!selectedUser.is_learning_team,
       }
       const changes: Record<string, any> = {}
       for (const [k, v] of Object.entries(editForm)) if (v !== original[k]) changes[k] = v
+      // A department change always says who they report to, even the same manager.
+      if ('department_id' in changes && editForm.department_id) changes.manager_id = editForm.manager_id || null
       // "Not assigned" is null to the API, not an empty string.
-      for (const k of ['department_id', 'designation_id']) if (changes[k] === '') changes[k] = null
+      for (const k of ['department_id', 'designation_id', 'manager_id']) if (changes[k] === '') changes[k] = null
       if (Object.keys(changes).length === 0) { setSelectedUser(null); return }
-      await updateManagedUser(selectedUser.id, changes)
+      setModalError(null)
+      const res = await updateManagedUser(selectedUser.id, changes)
+      const mgr = mgrOpts?.managers?.find(m => m.id === editForm.manager_id)
       setUsers(prev => prev.map(u => u.id === selectedUser.id ? { ...u, ...editForm,
         department_name: departments.find(d => d.id === editForm.department_id)?.name || u.department_name,
         designation_name: designations.find(d => d.id === editForm.designation_id)?.name || u.designation_name,
+        manager_name: mgr?.full_name ?? (editForm.manager_id ? u.manager_name : null),
       } : u))
+      const mv = res?.move
+      if (mv?.kind === 'cross_process') {
+        setNotice(`${selectedUser.full_name} moved to ${mgr?.full_name ?? 'the new manager'}'s team. ${mv.kpis_ended ? `${mv.kpis_ended} live KPI${mv.kpis_ended === 1 ? '' : 's'} ended today. ` : ''}${mgr?.full_name ?? 'The new manager'} has been told and decides by ${fmtDay(mv.decide_by)}: new KPIs now, or from next quarter.`)
+      } else if (mv?.kind === 'same_process') {
+        setNotice(`${selectedUser.full_name} moved to ${mgr?.full_name ?? 'the new manager'}'s team; same department and process, so the KPIs carry over.`)
+      }
       setSaved(true)
       setTimeout(() => { setSaved(false); setSelectedUser(null) }, 1500)
     } catch (err: any) {
-      setError(err.message)
+      setModalError(err?.response?.data?.message || err.message)
     } finally {
       setSaving(false)
     }
@@ -212,6 +250,13 @@ export default function UserManagement() {
           <div style={{ background: 'var(--k-danger-bg)', border: '1px solid var(--k-danger-border)', borderRadius: 'var(--k-radius-md)', padding: '12px 16px', marginBottom: '20px', fontSize: '13px', color: 'var(--k-danger-text)', display: 'flex', justifyContent: 'space-between' }}>
             <span>⚠ {error}</span>
             <button onClick={() => setError(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--k-danger-text)', fontWeight: 700 }}>✕</button>
+          </div>
+        )}
+
+        {notice && (
+          <div style={{ background: 'var(--k-success-bg)', border: '1px solid var(--k-success-border)', borderRadius: 'var(--k-radius-md)', padding: '12px 16px', marginBottom: '20px', fontSize: '13px', color: 'var(--k-success-text)', display: 'flex', justifyContent: 'space-between' }}>
+            <span>{notice}</span>
+            <button onClick={() => setNotice(null)} aria-label="Dismiss" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--k-success-text)', fontWeight: 700 }}>{'\u2715'}</button>
           </div>
         )}
 
@@ -479,7 +524,8 @@ export default function UserManagement() {
                     <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--k-text-muted)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '6px' }}>Department</div>
                     <select
                       value={editForm.department_id || ''}
-                      onChange={e => setEditForm(prev => ({ ...prev, department_id: e.target.value }))}
+                      onChange={e => changeDepartment(e.target.value)}
+                      aria-label="Department"
                       style={{ width: '100%', fontSize: '13px', padding: '8px 12px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-input)', background: 'var(--k-bg-input)', color: 'var(--k-text-primary)', fontFamily: 'var(--k-font-sans)', cursor: 'pointer' }}
                     >
                       <option value="">Not assigned</option>
@@ -498,6 +544,45 @@ export default function UserManagement() {
                     </select>
                   </div>
                 </div>
+                {(() => {
+                  // Reports to (14 Dec 2026). The department's own managers first.
+                  const deptId = editForm.department_id || ''
+                  const opts = (mgrOpts?.managers ?? []).filter(m => m.id !== selectedUser.id)
+                  const inDept = opts.filter(m => deptId && m.department_id === deptId)
+                  const rest = opts.filter(m => !(deptId && m.department_id === deptId))
+                  const headId = mgrOpts?.heads?.find(h => h.department_id === deptId)?.head_user_id
+                  const deptChanged = deptId !== (selectedUser.department_id || '')
+                  const mgrChanged = (editForm.manager_id || '') !== (selectedUser.manager_id || '')
+                  const newMgr = opts.find(m => m.id === editForm.manager_id)
+                  const deptName = departments.find((d: any) => d.id === deptId)?.name
+                  const label = (m: any) => `${m.full_name}${m.id === headId ? ' (head)' : ''}${m.department_name && !(deptId && m.department_id === deptId) ? ` \u00B7 ${m.department_name}` : ''}`
+                  return (
+                    <div style={{ marginTop: '12px' }}>
+                      <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--k-text-muted)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '6px' }}>Reports to</div>
+                      <select
+                        aria-label="Reports to"
+                        value={editForm.manager_id || ''}
+                        onChange={e => { setEditForm(prev => ({ ...prev, manager_id: e.target.value })); setMgrHint(null) }}
+                        style={{ width: '100%', fontSize: '13px', padding: '8px 12px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-input)', background: 'var(--k-bg-input)', color: 'var(--k-text-primary)', fontFamily: 'var(--k-font-sans)', cursor: 'pointer' }}
+                      >
+                        <option value="">{deptChanged && deptId ? 'Choose a manager' : 'No manager'}</option>
+                        {selectedUser.manager_id && !opts.some(m => m.id === selectedUser.manager_id) && (
+                          <option value={selectedUser.manager_id}>{selectedUser.manager_name ?? 'Current manager'}</option>
+                        )}
+                        {inDept.length > 0 && <optgroup label={`In ${deptName ?? 'this department'}`}>{inDept.map(m => <option key={m.id} value={m.id}>{label(m)}</option>)}</optgroup>}
+                        {rest.length > 0 && <optgroup label={inDept.length ? 'Other managers' : 'Managers'}>{rest.map(m => <option key={m.id} value={m.id}>{label(m)}</option>)}</optgroup>}
+                      </select>
+                      {mgrHint && <div style={{ fontSize: '12px', color: 'var(--k-text-muted)', marginTop: '4px' }}>{mgrHint}</div>}
+                      {(deptChanged || mgrChanged) && (deptId || editForm.manager_id) && (
+                        <div data-testid="move-warning" style={{ fontSize: '12px', marginTop: '8px', padding: '8px 10px', borderRadius: 'var(--k-radius-md)', background: 'var(--k-warning-bg, var(--k-bg-input))', border: '1px solid var(--k-warning-border, var(--k-border-default))', color: 'var(--k-text-primary)' }}>
+                          This is a move to {newMgr ? `${newMgr.full_name}'s team` : 'a new team'}. {deptChanged
+                            ? `A different department: ${selectedUser.full_name}'s live KPIs for this quarter end today`
+                            : `If ${selectedUser.full_name} has no PKT process on record, their live KPIs for this quarter end today; with a process on record they carry over`}, and {newMgr?.full_name ?? 'the new manager'} is told at once and has 10 days to choose new KPIs now or from next quarter.
+                        </div>
+                      )}
+                    </div>
+                  )
+                })()}
                 {(() => {
                   // Course Studio access: normally through a learning department
                   // (Learning & Development / Training & Development); this tick is the
@@ -520,11 +605,12 @@ export default function UserManagement() {
                 })()}
               </div>
 
+              {modalError && <div role="alert" style={{ marginTop: '16px', fontSize: '13px', color: 'var(--k-danger-text)' }}>{modalError}</div>}
               <div style={{ display: 'flex', gap: '10px', marginTop: '24px' }}>
                 <button
                   className="k-btn k-btn-primary"
                   onClick={saveUser}
-                  disabled={saving}
+                  disabled={saving || (!!editForm.department_id && editForm.department_id !== (selectedUser.department_id || '') && !editForm.manager_id)}
                   style={{ flex: 1, justifyContent: 'center' }}
                 >
                   {saved ? '✓ Saved' : saving ? '⏳ Saving...' : '✓ Save Changes'}

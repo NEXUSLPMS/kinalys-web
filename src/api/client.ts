@@ -389,7 +389,16 @@ export async function reviewKpi(id: string, action: string, reason?: string, exc
 // manager (HR: no manager above the proposer, or overdue items as an exception).
 export async function getKpiApprovals() {
   const response = await apiClient.get('/kpi/approvals')
-  return response.data as { items: any[]; step: 'approval'; exception_allowed?: boolean }
+  return response.data as { items: any[]; sets?: { user_id: string; review_cycle_id: string; decided: { name: string; weight_pct: number; status: string }[] }[]; step: 'approval'; exception_allowed?: boolean }
+}
+
+// Approve or reject a person's whole KPI set for a cycle at once (14 Dec 2026).
+export async function decideKpiSet(userId: string, cycleId: string, action: 'approve' | 'reject', reason?: string, exceptionReason?: string) {
+  const body: Record<string, string> = { user_id: userId, review_cycle_id: cycleId, action }
+  if (reason) body.reason = reason
+  if (exceptionReason) body.exception_reason = exceptionReason
+  const response = await apiClient.post('/kpi/approvals/set', body)
+  return response.data
 }
 export async function getKbCategories() {
   const response = await apiClient.get('/kb/categories')

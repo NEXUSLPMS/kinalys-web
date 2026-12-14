@@ -90,7 +90,7 @@ export default function OrgSetup({ mode, onNavigate, onFinished }: { mode: 'wiza
               </div>
             )}
 
-            {step === 'departments' && <Departments data={data} people={people} canEdit={canEdit} run={run} />}
+            {step === 'departments' && <Departments data={data} people={data.head_candidates ?? people} canEdit={canEdit} run={run} />}
             {step === 'designations' && <Designations data={data} canEdit={canEdit} run={run} />}
 
             {step === 'bands' && (
@@ -127,7 +127,8 @@ export default function OrgSetup({ mode, onNavigate, onFinished }: { mode: 'wiza
                 <div style={{ fontSize: '12px', color: 'var(--k-text-muted)', marginBottom: '12px' }}>
                   Your learning department (L&amp;D / T&amp;D) is set under Departments. The approval step itself arrives with block authoring.
                 </div>
-                {([['head', 'The head of the learning department', 'Every course goes to the L&D head. Courses the L&D head creates publish without approval.'],
+                {([['both', 'The author\u2019s manager, then the L&D head (recommended)', 'The manager reviews first; the L&D head has the final say, checking the module against instructional-design principles. A refusal needs a detailed message and goes to the author and their manager.'],
+                   ['head', 'The head of the learning department', 'Every course goes to the L&D head. Courses the L&D head creates publish without approval.'],
                    ['manager', 'The author\u2019s reporting manager', 'If the author has no manager, the L&D head approves; if there is no head, the super admin.']] as [string, string, string][]).map(([v, t, d]) => (
                   <label key={v} style={{ display: 'flex', gap: '10px', padding: '10px 0', cursor: canEdit ? 'pointer' : 'default' }}>
                     <input type="radio" name="approval" disabled={!canEdit} checked={data.settings.course_approval_model === v}
@@ -141,8 +142,9 @@ export default function OrgSetup({ mode, onNavigate, onFinished }: { mode: 'wiza
             {step === 'people' && (
               <div style={card}>
                 <div style={{ fontSize: '14px', fontWeight: 700, marginBottom: '6px' }}>Someone joins in the middle of a quarter</div>
+                <div style={{ fontSize: '12px', color: 'var(--k-text-muted)', marginBottom: '8px' }}>The joiner&rsquo;s manager decides for each person within 10 days of the hand-over (for example, an experienced hire or a rehire can start this quarter). This rule applies only when the manager has not decided by then.</div>
                 {([['next_cycle', 'No KPIs until the next cycle', 'The rest of the quarter is their training period.'],
-                   ['current_set', 'Give them the team\u2019s current KPIs', 'They are measured from the day they join.']] as [string, string, string][]).map(([v, t, d]) => (
+                   ['current_set', 'Give them the team\u2019s current KPIs', 'The most common approved KPI set in the manager\u2019s team is proposed for them; the manager\u2019s manager approves it within 2 days. If no one in the team has a complete set, they start next quarter.']] as [string, string, string][]).map(([v, t, d]) => (
                   <label key={v} style={{ display: 'flex', gap: '10px', padding: '10px 0', cursor: canEdit ? 'pointer' : 'default' }}>
                     <input type="radio" name="joiner" disabled={!canEdit} checked={data.settings.midcycle_joiner_policy === v}
                       onChange={() => run(() => saveOrgSettings({ midcycle_joiner_policy: v }), 'Saved.')} />
@@ -210,9 +212,9 @@ function Departments({ data, people, canEdit, run }: { data: any; people: any[];
             <select id="d-parent" style={input} value={form.parent_department_id} onChange={(e) => setForm({ ...form, parent_department_id: e.target.value })}>
               <option value="">&mdash;</option>{depts.filter((d: any) => d.is_active).map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}
             </select></div>
-          <div><label style={label} htmlFor="d-head">Head</label>
+          <div><label style={label} htmlFor="d-head">Head (manager or above)</label>
             <select id="d-head" style={input} value={form.head_user_id} onChange={(e) => setForm({ ...form, head_user_id: e.target.value })}>
-              <option value="">&mdash;</option>{people.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}
+              <option value="">&mdash;</option>{people.map((p) => <option key={p.id} value={p.id}>{p.designation_name ? `${p.full_name} (${p.designation_name})` : p.full_name}</option>)}
             </select></div>
           <div><label style={label} htmlFor="d-meth">Measured by</label>
             <select id="d-meth" style={input} value={form.methodology} onChange={(e) => setForm({ ...form, methodology: e.target.value })}>
@@ -234,7 +236,7 @@ function Departments({ data, people, canEdit, run }: { data: any; people: any[];
               <td style={td}><select aria-label="Part of" style={input} value={edit.parent_department_id ?? ''} onChange={(e) => setEdit({ ...edit, parent_department_id: e.target.value })}>
                 <option value="">&mdash;</option>{depts.filter((x: any) => x.id !== d.id && x.is_active).map((x: any) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></td>
               <td style={td}><select aria-label="Head" style={input} value={edit.head_user_id ?? ''} onChange={(e) => setEdit({ ...edit, head_user_id: e.target.value })}>
-                <option value="">&mdash;</option>{people.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}</select></td>
+                <option value="">&mdash;</option>{people.map((p) => <option key={p.id} value={p.id}>{p.designation_name ? `${p.full_name} (${p.designation_name})` : p.full_name}</option>)}</select></td>
               <td style={td}><select aria-label="Measured by" style={input} value={edit.methodology ?? 'general'} onChange={(e) => setEdit({ ...edit, methodology: e.target.value })}>
                 {METHODOLOGY.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></td>
               <td style={td}><AreaPicker domains={domains} value={edit.kpi_areas ?? []} onChange={(v) => setEdit({ ...edit, kpi_areas: v })} idPrefix={d.id} />

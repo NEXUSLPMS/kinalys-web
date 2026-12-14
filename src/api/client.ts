@@ -401,13 +401,28 @@ export async function getKpiApprovals() {
 // W73: how a manager's team review is scored (KPIs + PKT + learning hours).
 export async function getReviewComposition(cycleId: string) {
   const response = await apiClient.get('/review-composition', { params: { cycle_id: cycleId } })
-  return response.data as { cycle_id: string; cycle_name: string; mine: any; inherited: any; locked: boolean; can_set: boolean; reason: string | null }
+  return response.data as { cycle_id: string; cycle_name: string; mine: any; inherited: any; locked: boolean; can_set: boolean; applies?: boolean; reason: string | null;
+    unlock?: { id: string; status: 'requested' | 'open' | 'rejected' | 'used'; decision_reason: string | null; decided_by_name: string | null } | null; can_request_unlock?: boolean }
 }
 
 export async function saveReviewComposition(data: { cycle_id: string; kpi_weight: number; pkt_weight: number; learning_weight: number;
   show_pkt: boolean; show_learning: boolean; learning_target: number | null; learning_minimum: number | null }) {
   const response = await apiClient.put('/review-composition', data)
-  return response.data as { composition: any }
+  return response.data as { composition: any; locked_again?: boolean }
+}
+
+// 053: a manager asks HR to unlock a locked team review blend for one change.
+export async function requestBlendUnlock(cycleId: string, reason: string) {
+  const response = await apiClient.post('/review-composition/unlock-requests', { cycle_id: cycleId, reason })
+  return response.data
+}
+export async function getBlendUnlocks() {
+  const response = await apiClient.get('/review-composition/unlock-requests')
+  return response.data as { items: any[]; can_decide: boolean }
+}
+export async function decideBlendUnlock(id: string, decision: 'approve' | 'reject', reason?: string) {
+  const response = await apiClient.post(`/review-composition/unlock-requests/${id}/decide`, decision === 'reject' ? { decision, reason } : { decision })
+  return response.data
 }
 
 // Approve or reject a person's whole KPI set for a cycle at once (14 Dec 2026).

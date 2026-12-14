@@ -25,6 +25,7 @@ const setup = (over: any = {}) => ({
     industries: { bpo_cx: 'BPO / CX', bfsi: 'Banking & financial services' } },
   designations: [], counts: { employees: 3, processes: 0 },
   can: { run_wizard: true, edit: true, edit_cycle_policy: true },
+  head_candidates: [{ id: 'u1', full_name: 'Asha', role: 'manager', designation_name: null }],
   ...over,
 })
 
@@ -62,7 +63,7 @@ test('departments: adds one with its head and KPI areas, pre-filled from the nam
   await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Sales & marketing' })).toBeChecked())
   fireEvent.click(screen.getByRole('checkbox', { name: 'HR & people' }))
   await waitFor(() => expect(screen.getAllByRole('option', { name: 'Asha' }).length).toBeGreaterThan(0))
-  fireEvent.change(screen.getByLabelText('Head'), { target: { value: 'u1' } })
+  fireEvent.change(screen.getByLabelText('Head (manager or above)'), { target: { value: 'u1' } })
   fireEvent.click(screen.getByRole('button', { name: 'Add' }))
   await waitFor(() => expect(createDepartment).toHaveBeenCalledWith({ name: 'Sales', parent_department_id: null, head_user_id: 'u1', methodology: 'general', kpi_areas: ['sales_marketing', 'hr'] }))
 })

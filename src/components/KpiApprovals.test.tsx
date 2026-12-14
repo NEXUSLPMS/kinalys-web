@@ -1,43 +1,73 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import KpiApprovals from './KpiApprovals'
-import { getKpiApprovals, reviewKpi } from '../api/client'
+import { getKpiApprovals, decideKpiSet } from '../api/client'
 
-jest.mock('../api/client', () => ({ getKpiApprovals: jest.fn(), reviewKpi: jest.fn() }))
+jest.mock('../api/client', () => ({ getKpiApprovals: jest.fn(), decideKpiSet: jest.fn() }))
 beforeEach(() => { jest.resetAllMocks() })
 
-const row = (o: any = {}) => ({ id: 'k1', name: 'Quality', weight_pct: 20, target_value: 90, user_name: 'Asha Rao', cycle_name: 'Q1 2027',
+const row = (o: any = {}) => ({ id: 'k1', name: 'Quality', weight_pct: '40.00', target_value: 90, rag_green_threshold: '90', rag_amber_threshold: '80', unit: '%',
+  user_id: 'u1', user_name: 'Asha Rao', review_cycle_id: 'c1', cycle_name: 'Q1 2027', proposed_by_name: 'Ravi TL',
   proposal_reason: 'Quality is the main gap from the last review.', closes_on: '2027-01-11', window_open: true, ...o })
+const set3 = (o: any = {}) => [row(o), row({ id: 'k2', name: 'AHT', weight_pct: '30.00', rag_green_threshold: '360', rag_amber_threshold: '450', unit: 'sec', ...o }), row({ id: 'k3', name: 'CSAT', weight_pct: '30.00', ...o })]
 
-test('manager: sees the proposal and its reason; approves inside the window', async () => {
-  (getKpiApprovals as jest.Mock).mockResolvedValue({ step: 'approval', exception_allowed: false, items: [row()] })
-  ;(reviewKpi as jest.Mock).mockResolvedValue({})
+test('approver: one card per person with the whole set; approves all at once', async () => {
+  (getKpiApprovals as jest.Mock).mockResolvedValue({ step: 'approval', exception_allowed: false, items: [...set3(), row({ id: 'k9', user_id: 'u2', user_name: 'Rohit K', name: 'NPS', weight_pct: '100.00' })], sets: [] })
+  ;(decideKpiSet as jest.Mock).mockResolvedValue({})
   render(<KpiApprovals />)
-  expect(await screen.findByText(/Quality is the main gap/)).toBeInTheDocument()
-  expect(screen.getByText('Approve by 11 Jan 2027')).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm approve' }))
-  await waitFor(() => expect(reviewKpi).toHaveBeenCalledWith('k1', 'approve', undefined, undefined))
+  expect(await screen.findByTestId('set-u1')).toBeInTheDocument()
+  expect(screen.getByTestId('set-u2')).toBeInTheDocument()
+  expect(screen.getAllByText(/Quality is the main gap/)).toHaveLength(2)
+  expect(screen.getByTestId('set-total-u1')).toHaveTextContent('3 KPIs, total weight 100%')
+  expect(screen.getByText('360 sec')).toBeInTheDocument()
+  expect(screen.getAllByText('Lower')).toHaveLength(1)
+  // One KPI at 100% is not a set (3-5): approve disabled.
+  expect(screen.getByRole('button', { name: 'Approve all 1' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: 'Approve all 3' }))
+  fireEvent.click(screen.getByRole('button', { name: "Confirm: approve Asha Rao's 3 KPIs" }))
+  await waitFor(() => expect(decideKpiSet).toHaveBeenCalledWith('u1', 'c1', 'approve', undefined, undefined))
+})
+
+test('already-approved KPIs count towards the set and show as such', async () => {
+  (getKpiApprovals as jest.Mock).mockResolvedValue({ step: 'approval', items: [row({ weight_pct: '50.00' }), row({ id: 'k2', name: 'AHT', weight_pct: '20.00' })],
+    sets: [{ user_id: 'u1', review_cycle_id: 'c1', decided: [{ name: 'Attendance', weight_pct: 30, status: 'live' }] }] })
+  render(<KpiApprovals />)
+  expect(await screen.findByText('(already live)')).toBeInTheDocument()
+  expect(screen.getByTestId('set-total-u1')).toHaveTextContent('3 KPIs, total weight 100%')
+  expect(screen.getByRole('button', { name: 'Approve all 2' })).toBeEnabled()
+})
+
+test('reject all needs a real reason, shown to the proposer', async () => {
+  (getKpiApprovals as jest.Mock).mockResolvedValue({ step: 'approval', items: set3(), sets: [] })
+  ;(decideKpiSet as jest.Mock).mockResolvedValue({})
+  render(<KpiApprovals />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Reject all' }))
+  const confirm = screen.getByRole('button', { name: "Confirm: reject Asha Rao's KPIs" })
+  fireEvent.change(screen.getByLabelText(/What should change \(shown to Ravi TL\)/), { target: { value: 'Too short' } })
+  expect(confirm).toBeDisabled()
+  const why = 'AHT target should be 330 sec to match the new client SLA.'
+  fireEvent.change(screen.getByLabelText(/What should change/), { target: { value: why } })
+  fireEvent.click(confirm)
+  await waitFor(() => expect(decideKpiSet).toHaveBeenCalledWith('u1', 'c1', 'reject', why, undefined))
 })
 
 test('manager: after the window the actions are gone and it says to ask HR', async () => {
-  (getKpiApprovals as jest.Mock).mockResolvedValue({ step: 'approval', exception_allowed: false, items: [row({ window_open: false })] })
+  (getKpiApprovals as jest.Mock).mockResolvedValue({ step: 'approval', exception_allowed: false, items: set3({ window_open: false }), sets: [] })
   render(<KpiApprovals />)
   expect(await screen.findByText(/Closed 11 Jan 2027: ask HR/)).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Approve all/ })).toBeNull()
 })
 
-test('HR: an overdue item needs an exception reason before confirming', async () => {
-  (getKpiApprovals as jest.Mock).mockResolvedValue({ step: 'approval', exception_allowed: true, items: [row({ window_open: false, as_exception: true })] })
-  ;(reviewKpi as jest.Mock).mockResolvedValue({})
+test('HR: an overdue set needs an exception reason before confirming', async () => {
+  (getKpiApprovals as jest.Mock).mockResolvedValue({ step: 'approval', exception_allowed: true, items: set3({ window_open: false, as_exception: true }), sets: [] })
+  ;(decideKpiSet as jest.Mock).mockResolvedValue({})
   render(<KpiApprovals />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Approve' }))
-  const confirm = screen.getByRole('button', { name: 'Confirm approve' })
+  fireEvent.click(await screen.findByRole('button', { name: 'Approve all 3' }))
+  const confirm = screen.getByRole('button', { name: "Confirm: approve Asha Rao's 3 KPIs" })
   expect(confirm).toBeDisabled()
   const why = 'New joiner moved into the team after the cutoff; the KPI is mandatory for the role.'
   fireEvent.change(screen.getByLabelText(/Reason for this exception/), { target: { value: why } })
-  expect(confirm).toBeEnabled()
   fireEvent.click(confirm)
-  await waitFor(() => expect(reviewKpi).toHaveBeenCalledWith('k1', 'approve', undefined, why))
+  await waitFor(() => expect(decideKpiSet).toHaveBeenCalledWith('u1', 'c1', 'approve', undefined, why))
 })
 
 test('renders nothing when there is nothing to approve', async () => {
@@ -45,24 +75,4 @@ test('renders nothing when there is nothing to approve', async () => {
   const { container } = render(<KpiApprovals />)
   await waitFor(() => expect(getKpiApprovals).toHaveBeenCalled())
   expect(container).toBeEmptyDOMElement()
-})
-
-test('no send back: reject needs a reason or what to change; the proposer is named', async () => {
-  (getKpiApprovals as jest.Mock).mockResolvedValue({ step: 'approval', exception_allowed: false, items: [row({ proposed_by_name: 'Ravi TL' })] })
-  ;(reviewKpi as jest.Mock).mockResolvedValue({})
-  render(<KpiApprovals />)
-  expect(await screen.findByText('proposed by Ravi TL')).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'Send back' })).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Reject' }))
-  const confirm = screen.getByRole('button', { name: 'Confirm reject' })
-  expect(confirm).toBeDisabled()
-  fireEvent.change(screen.getByLabelText(/what should change \(shown to Ravi TL\)/), { target: { value: 'Target should be 95, not 90.' } })
-  fireEvent.click(confirm)
-  await waitFor(() => expect(reviewKpi).toHaveBeenCalledWith('k1', 'reject', 'Target should be 95, not 90.', undefined))
-})
-
-test('HR fallback rows say why HR approves', async () => {
-  (getKpiApprovals as jest.Mock).mockResolvedValue({ step: 'approval', exception_allowed: true, items: [row({ hr_approves: true })] })
-  render(<KpiApprovals />)
-  expect(await screen.findByText(/no manager above the proposer: HR approves/)).toBeInTheDocument()
 })

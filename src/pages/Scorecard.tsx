@@ -627,9 +627,9 @@ async function submitProposal(p: KpiSetPayload) {
                           </td>
                           <td style={{ padding: '10px 12px', fontWeight: 600 }}>{member.live_kpis}</td>
                           <td style={{ padding: '10px 12px' }}>
-                            {(member.pending_manager + member.pending_hr) > 0 ? (
+                            {(Number(member.pending_manager) + Number(member.pending_hr)) > 0 ? (
                               <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--k-warning-text)', background: 'var(--k-warning-bg)', padding: '2px 8px', borderRadius: '10px' }}>
-                                ⏳ {member.pending_manager + member.pending_hr}
+                                ⏳ {Number(member.pending_manager) + Number(member.pending_hr)}
                               </span>
                             ) : <span style={{ fontSize: '11px', color: 'var(--k-text-muted)' }}>—</span>}
                           </td>

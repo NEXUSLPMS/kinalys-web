@@ -209,12 +209,13 @@ test('propose: a KPI measured by Kinalys (PKT average) is picked like any other 
 test('manager: someone moved from another process shows the move and the now / next-quarter decision', async () => {
   (getReviewCycles as jest.Mock).mockResolvedValue({ cycles: [cycle] })
   ;(getMyScorecard as jest.Mock).mockResolvedValue({ cycle, kpis: [], scorecard: null, calculated_score: null, proposal_window_open: false })
-  ;(getTeamScorecards as jest.Mock).mockResolvedValue({ team: [{ ...member, move: { move_id: 'mv1', moved_on: '2026-12-10', decide_by: '2026-12-20', choice: null, deciding: true, can_propose_now: true, from_manager_name: 'Ravi' } }],
+  ;(getTeamScorecards as jest.Mock).mockResolvedValue({ team: [{ ...member, live_kpis: 0, ended_kpis: 3, move: { move_id: 'mv1', moved_on: '2026-12-10', decide_by: '2026-12-20', choice: null, deciding: true, can_propose_now: true, from_manager_name: 'Ravi' } }],
     cycle_id: 'c1', proposal_window_open: false, proposal_exception_allowed: false })
   ;(decideMoveKpis as jest.Mock).mockResolvedValue({})
   render(<Scorecard />)
   fireEvent.click(await screen.findByRole('button', { name: /Team/ }))
   expect(await screen.findByTestId('move-u2')).toHaveTextContent('Moved to your team on 10 Dec 2026 from Ravi; previous KPIs ended')
+  expect(screen.getByText('3 ended')).toBeInTheDocument()   // not counted as live
   // Proposals are open for them until the decision date even though the window has closed.
   expect(screen.getByRole('button', { name: 'Propose KPI' })).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'From next quarter' }))

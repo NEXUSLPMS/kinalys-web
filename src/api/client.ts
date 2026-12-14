@@ -377,6 +377,12 @@ export async function proposeKpi(data: Record<string, any>) {
   return response.data
 }
 
+// W78: people moved to the caller's team with the KPI decision still open (any cycle).
+export async function getKpiMoves() {
+  const response = await apiClient.get('/kpi/moves')
+  return response.data as { items: { move_id: string; user_id: string; full_name: string; moved_on: string; decide_by: string; review_cycle_id: string | null; cycle_name: string | null }[] }
+}
+
 // A new joiner's KPI decision (the joiner's manager, within 10 days of the hand-over).
 // W78: the new manager decides for someone moved from another process or department.
 export async function decideMoveKpis(moveId: string, choice: 'now' | 'next_quarter') {

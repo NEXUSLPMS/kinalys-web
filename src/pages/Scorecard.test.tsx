@@ -4,7 +4,7 @@ import { getMyScorecard, getTeamScorecards, getReviewCycles, proposeKpi, decideJ
 
 jest.mock('../api/client', () => ({
   getMyScorecard: jest.fn(), updateKpiActual: jest.fn(), getTeamScorecards: jest.fn(), getUserScorecard: jest.fn(),
-  getReviewCycles: jest.fn(), proposeKpi: jest.fn(), getReviewComposition: jest.fn(() => Promise.resolve(null)), saveReviewComposition: jest.fn(), logKpiWarningAcknowledged: jest.fn(), decideJoinerKpis: jest.fn(), decideMoveKpis: jest.fn(), getKpiLibrary: jest.fn(),
+  getReviewCycles: jest.fn(), proposeKpi: jest.fn(), getReviewComposition: jest.fn(() => Promise.resolve(null)), saveReviewComposition: jest.fn(), logKpiWarningAcknowledged: jest.fn(), decideJoinerKpis: jest.fn(), decideMoveKpis: jest.fn(), getKpiLibrary: jest.fn(), getKpiMoves: jest.fn(),
 }))
 jest.mock('../components/AdaptiveLearningCard', () => ({ AdaptiveLearningCard: () => null }))
 const LIB = {

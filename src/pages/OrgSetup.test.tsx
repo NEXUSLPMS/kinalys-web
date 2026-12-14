@@ -78,18 +78,37 @@ test('departments: editing saves the picked KPI areas', async () => {
   await waitFor(() => expect(updateDepartment).toHaveBeenCalledWith('d1', expect.objectContaining({ kpi_areas: ['contact_centre'] })))
 })
 
-test('organisation: the super admin picks the industries; HR sees them read-only', async () => {
+test('organisation: industries are picked; correcting them later needs a reason (HR may)', async () => {
   (getOrgSetup as jest.Mock).mockResolvedValue(setup())
   ;(saveOrgSettings as jest.Mock).mockResolvedValue({})
   const { unmount } = render(<OrgSetup mode="settings" />)
   fireEvent.click(await screen.findByRole('checkbox', { name: 'BPO / CX' }))
+  expect(screen.queryByLabelText(/Reason for the change/)).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Save industry' }))
   await waitFor(() => expect(saveOrgSettings).toHaveBeenCalledWith({ industries: ['bpo_cx'] }))
   unmount()
-  ;(getOrgSetup as jest.Mock).mockResolvedValue(setup({ can: { run_wizard: false, edit: true, edit_cycle_policy: false } }))
+  // Already set, HR corrects it: reason required and sent.
+  ;(getOrgSetup as jest.Mock).mockResolvedValue(setup({ settings: { ...setup().settings, industries: ['bpo_cx'] }, can: { run_wizard: false, edit: true, edit_cycle_policy: false } }))
   render(<OrgSetup mode="settings" />)
-  expect(await screen.findByRole('checkbox', { name: 'BPO / CX' })).toBeDisabled()
-  expect(screen.queryByRole('button', { name: 'Save industry' })).toBeNull()
+  fireEvent.click(await screen.findByRole('checkbox', { name: 'Banking & financial services' }))
+  expect(screen.getByRole('button', { name: 'Save industry' })).toBeDisabled()
+  fireEvent.change(screen.getByLabelText(/Reason for the change/), { target: { value: 'We also run a lending business line.' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save industry' }))
+  await waitFor(() => expect(saveOrgSettings).toHaveBeenLastCalledWith({ industries: ['bpo_cx', 'bfsi'], reason: 'We also run a lending business line.' }))
+})
+
+test('departments: changing areas that were already picked needs a reason', async () => {
+  const d = { ...setup().departments[0], kpi_areas: ['contact_centre'], kpi_areas_effective: ['contact_centre'], kpi_areas_auto: false }
+  ;(getOrgSetup as jest.Mock).mockResolvedValue(setup({ departments: [d] }))
+  ;(updateDepartment as jest.Mock).mockResolvedValue({})
+  render(<OrgSetup mode="settings" />)
+  fireEvent.click(await screen.findByRole('button', { name: /Departments/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+  fireEvent.click(screen.getAllByRole('checkbox', { name: 'HR & people' }).slice(-1)[0])
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  fireEvent.change(screen.getByLabelText('Reason for the KPI area change'), { target: { value: 'This team also runs payroll queries.' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(updateDepartment).toHaveBeenCalledWith('d1', expect.objectContaining({ kpi_areas: ['contact_centre', 'hr'], reason: 'This team also runs payroll queries.' })))
 })
 
 test('bands: green must be above amber; saves both', async () => {

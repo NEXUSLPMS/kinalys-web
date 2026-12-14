@@ -86,7 +86,7 @@ export default function OrgSetup({ mode, onNavigate, onFinished }: { mode: 'wiza
                 <div style={{ fontSize: '15px', fontWeight: 700, marginBottom: '6px' }}>{data.organisation.name}</div>
                 <div style={{ fontSize: '12px', color: 'var(--k-text-muted)', marginBottom: '12px' }}>Every date and deadline in Kinalys follows your organisation&rsquo;s timezone. Only the super admin can change it.</div>
                 <TimezoneSettings />
-                <Industries data={data} canEdit={!!data.can.run_wizard} run={run} />
+                <Industries data={data} canEdit={!!data.can.edit} run={run} />
               </div>
             )}
 
@@ -237,12 +237,14 @@ function Departments({ data, people, canEdit, run }: { data: any; people: any[];
                 <option value="">&mdash;</option>{people.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}</select></td>
               <td style={td}><select aria-label="Measured by" style={input} value={edit.methodology ?? 'general'} onChange={(e) => setEdit({ ...edit, methodology: e.target.value })}>
                 {METHODOLOGY.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></td>
-              <td style={td}><AreaPicker domains={domains} value={edit.kpi_areas ?? []} onChange={(v) => setEdit({ ...edit, kpi_areas: v })} idPrefix={d.id} /></td>
+              <td style={td}><AreaPicker domains={domains} value={edit.kpi_areas ?? []} onChange={(v) => setEdit({ ...edit, kpi_areas: v })} idPrefix={d.id} />
+                {areasChanging(d, edit) && <textarea aria-label="Reason for the KPI area change" style={{ ...input, marginTop: '6px', resize: 'vertical' }} rows={2} maxLength={1000}
+                  value={edit.reason ?? ''} onChange={(e) => setEdit({ ...edit, reason: e.target.value })} placeholder="Reason for the change (required)" />}</td>
               <td style={td}><input type="checkbox" aria-label="Learning department" checked={!!edit.is_learning_team} onChange={(e) => setEdit({ ...edit, is_learning_team: e.target.checked })} /></td>
               <td style={td}>{d.member_count}</td>
               <td style={td}><span style={{ display: 'flex', gap: '6px' }}>
-                <button type="button" style={btn(true)} onClick={() => run(async () => {
-                  await updateDepartment(d.id, { name: edit.name, parent_department_id: sel(edit.parent_department_id ?? ''), head_user_id: sel(edit.head_user_id ?? ''), methodology: edit.methodology, is_learning_team: !!edit.is_learning_team, ...((edit.kpi_areas ?? []).length ? { kpi_areas: edit.kpi_areas } : {}) })
+                <button type="button" style={btn(true, areasChanging(d, edit) && !(edit.reason ?? '').trim())} disabled={areasChanging(d, edit) && !(edit.reason ?? '').trim()} onClick={() => run(async () => {
+                  await updateDepartment(d.id, { name: edit.name, parent_department_id: sel(edit.parent_department_id ?? ''), head_user_id: sel(edit.head_user_id ?? ''), methodology: edit.methodology, is_learning_team: !!edit.is_learning_team, ...((edit.kpi_areas ?? []).length ? { kpi_areas: edit.kpi_areas } : {}), ...(areasChanging(d, edit) ? { reason: (edit.reason ?? '').trim() } : {}) })
                   setEditing(null)
                 }, 'Saved.')}>Save</button>
                 <button type="button" style={btn(false)} onClick={() => setEditing(null)}>Cancel</button></span></td>
@@ -270,6 +272,10 @@ function Departments({ data, people, canEdit, run }: { data: any; people: any[];
   )
 }
 
+// Areas already picked (not just suggested by the name) need a reason to change.
+const areasChanging = (d: any, edit: any) => !!d.kpi_areas && (edit.kpi_areas ?? []).length > 0
+  && [...edit.kpi_areas].sort().join() !== [...d.kpi_areas].sort().join()
+
 // The KPI areas a department works in (library domains): ticked boxes, scrollable.
 function AreaPicker({ domains, value, onChange, idPrefix }: { domains: Record<string, string>; value: string[]; onChange: (v: string[]) => void; idPrefix: string }) {
   return (
@@ -286,16 +292,20 @@ function AreaPicker({ domains, value, onChange, idPrefix }: { domains: Record<st
   )
 }
 
-// The organisation's industries (super admin): they narrow the standard KPIs every
-// manager sees to universal ones plus these industries' own.
+// The organisation's industries: they narrow the standard KPIs every manager sees to
+// universal ones plus these industries' own. Set by the super admin at onboarding; HR
+// may correct them, giving a reason (kept with the change, audited).
 function Industries({ data, canEdit, run }: { data: any; canEdit: boolean; run: (fn: () => Promise<any>, ok?: string) => Promise<void> }) {
   const all: Record<string, string> = data.kpi_catalogue?.industries ?? {}
-  const [picked, setPicked] = useState<string[]>(data.settings.industries ?? [])
+  const saved: string[] = data.settings.industries ?? []
+  const [picked, setPicked] = useState<string[]>(saved)
+  const [why, setWhy] = useState('')
+  const changing = saved.length > 0 && [...picked].sort().join() !== [...saved].sort().join()
   return (
     <div style={{ marginTop: '18px' }}>
       <div style={{ fontSize: '14px', fontWeight: 700, marginBottom: '4px' }}>Industry</div>
       <div style={{ fontSize: '12px', color: 'var(--k-text-muted)', marginBottom: '8px' }}>
-        What your organisation does (up to 5). Managers see the standard KPIs for your industry, not every industry&rsquo;s. {canEdit ? '' : 'Only the super admin can change this.'}
+        What your organisation does (up to 5). Managers see the standard KPIs for your industry, not every industry&rsquo;s. {canEdit ? 'Changing it later needs a reason, recorded with the change.' : 'Only HR admins and the super admin can change this.'}
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '4px 12px', marginBottom: '10px' }}>
         {Object.entries(all).map(([k, l]) => (
@@ -305,7 +315,14 @@ function Industries({ data, canEdit, run }: { data: any; canEdit: boolean; run: 
           </label>
         ))}
       </div>
-      {canEdit && <button type="button" style={btn(true, !picked.length)} disabled={!picked.length} onClick={() => run(() => saveOrgSettings({ industries: picked }), 'Industry saved.')}>Save industry</button>}
+      {canEdit && changing && (
+        <div style={{ marginBottom: '8px' }}>
+          <label style={label} htmlFor="ind-why">Reason for the change *</label>
+          <textarea id="ind-why" style={{ ...input, resize: 'vertical' }} rows={2} maxLength={1000} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="What was wrong, or what changed in the business?" />
+        </div>
+      )}
+      {canEdit && <button type="button" style={btn(true, !picked.length || (changing && !why.trim()))} disabled={!picked.length || (changing && !why.trim())}
+        onClick={() => run(async () => { await saveOrgSettings(changing ? { industries: picked, reason: why.trim() } : { industries: picked }); setWhy('') }, 'Industry saved.')}>Save industry</button>}
     </div>
   )
 }

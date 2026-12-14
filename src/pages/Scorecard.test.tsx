@@ -1,6 +1,6 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import Scorecard from './Scorecard'
-import { getMyScorecard, getTeamScorecards, getReviewCycles, proposeKpi, decideJoinerKpis, getKpiLibrary } from '../api/client'
+import { getMyScorecard, getTeamScorecards, getReviewCycles, proposeKpi, decideJoinerKpis, getKpiLibrary, getUserScorecard } from '../api/client'
 
 jest.mock('../api/client', () => ({
   getMyScorecard: jest.fn(), updateKpiActual: jest.fn(), getTeamScorecards: jest.fn(), getUserScorecard: jest.fn(),
@@ -166,4 +166,22 @@ test('manager: a joiner on next quarter has no Propose', async () => {
   fireEvent.click(await screen.findByRole('button', { name: /Team/ }))
   expect(await screen.findByText(/KPIs from next quarter/)).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Propose KPI' })).toBeNull()
+})
+
+test('team member detail: weights, targets and actuals in natural units (15%, 60 sec, 95%)', async () => {
+  (getReviewCycles as jest.Mock).mockResolvedValue({ cycles: [cycle] })
+  ;(getMyScorecard as jest.Mock).mockResolvedValue({ cycle, kpis: [], scorecard: null, calculated_score: null, proposal_window_open: false })
+  ;(getTeamScorecards as jest.Mock).mockResolvedValue({ team: [member], cycle_id: 'c1', proposal_window_open: false })
+  ;(getUserScorecard as jest.Mock).mockResolvedValue({ user: { full_name: 'Asha Rao' }, cycle, kpis: [
+    { id: 'k1', name: 'After-Contact Work Time', status: 'live', weight_pct: '15.00', target_value: '60.00', actual_value: null, metric_type: 'numeric', unit: 'sec', score: null, rag_status: null },
+    { id: 'k2', name: 'Client Satisfaction', status: 'live', weight_pct: '30.00', target_value: '95.00', actual_value: '92.5', metric_type: 'percentage', unit: '%', score: null, rag_status: null },
+  ] })
+  render(<Scorecard />)
+  fireEvent.click(await screen.findByRole('button', { name: /Team/ }))
+  fireEvent.click(await screen.findByRole('button', { name: 'View' }))
+  expect(await screen.findByText('60 sec')).toBeInTheDocument()
+  expect(screen.getByText('15%')).toBeInTheDocument()
+  expect(screen.getByText('95%')).toBeInTheDocument()
+  expect(screen.getByText('92.5%')).toBeInTheDocument()
+  expect(screen.queryByText('60.00')).toBeNull()
 })

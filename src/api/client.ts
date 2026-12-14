@@ -337,9 +337,20 @@ export async function getKpiAssignments(filters?: { user_id?: string; review_cyc
 
 // The standard KPI library + the organisation's templates (narrowed to a person's
 // designation/department when userId is given), for the propose form.
-export async function getKpiLibrary(userId?: string) {
-  const response = await apiClient.get('/kpi/library', { params: userId ? { user_id: userId } : {} })
-  return response.data as { domains: Record<string, string>; industries?: Record<string, string>; library: any[]; organisation: any[] }
+// The standard KPIs a person may be given (their department's KPI areas, within the
+// organisation's industries), the organisation's templates, and with a cycle the
+// KPIs they already have there (which count towards 3-5 KPIs and 100%).
+export async function getKpiLibrary(userId?: string, cycleId?: string) {
+  const params: Record<string, string> = {}
+  if (userId) params.user_id = userId
+  if (cycleId) params.review_cycle_id = cycleId
+  const response = await apiClient.get('/kpi/library', { params })
+  return response.data as {
+    domains: Record<string, string>; industries?: Record<string, string>; library: any[]; organisation: any[]
+    current?: { id: string; name: string; weight_pct: number; status: string }[]
+    scope?: { department: string | null; areas: string[]; auto: boolean; org_industries: string[] }
+    rules?: { min: number; max: number; total_weight: number }
+  }
 }
 
 // OKR templates: objective + key results ("from X to Y") + a guardrail per key result.
@@ -1078,6 +1089,12 @@ export async function saveOrgSettings(data: Record<string, any>) {
 export async function setOrgSetupProgress(step: string, done: boolean) {
   const response = await apiClient.put('/org-setup/progress', { step, done })
   return response.data
+}
+
+// The KPI areas a department name suggests (pre-fills the department form).
+export async function suggestKpiAreas(name: string) {
+  const response = await apiClient.get('/org-setup/kpi-areas/suggest', { params: { name } })
+  return response.data as { areas: string[] }
 }
 
 export async function createDepartment(data: Record<string, any>) {

@@ -336,7 +336,8 @@ function Industries({ data, canEdit, run }: { data: any; canEdit: boolean; run: 
 export const LEVELS: [number, string][] = [
   [10, 'C-suite (CEO, CFO, COO, CHRO)'], [9, 'SVP / EVP'], [8, 'Senior Director / VP'], [7, 'Director / Fellow'],
   [6, 'Senior Manager / Senior Principal'], [5, 'Manager / Principal Specialist'], [4, 'Team Lead / Supervisor / Lead'],
-  [3, 'Senior Analyst / Specialist II'], [2, 'Analyst / Specialist / Engineer I'], [1, 'Associate / Junior / Trainee'],
+  [3, 'Senior Analyst / Specialist II'], [2, 'Analyst / Specialist / Engineer I'], [1, 'Associate / Junior / Trainee / Agent'],
+  [0, 'Intern'],
 ]
 
 function Designations({ data, canEdit, run }: { data: any; canEdit: boolean; run: (fn: () => Promise<any>, ok?: string) => Promise<void> }) {
@@ -345,7 +346,7 @@ function Designations({ data, canEdit, run }: { data: any; canEdit: boolean; run
   return (
     <div style={card}>
       <div style={{ fontSize: '14px', fontWeight: 700, marginBottom: '6px' }}>Designations</div>
-      <div style={{ fontSize: '12px', color: 'var(--k-text-muted)', marginBottom: '12px' }}>Job titles (e.g. Team Leader, Associate). Mandatory KPIs can be set per designation. Each has a seniority level from L1 (entry) to L10 (C-suite): Kinalys suggests one from the name; check it and correct it here &mdash; your choice is kept.</div>
+      <div style={{ fontSize: '12px', color: 'var(--k-text-muted)', marginBottom: '12px' }}>Job titles (e.g. Team Leader, Associate). Mandatory KPIs can be set per designation. Each has a seniority level from L0 (intern) and L1 (entry) to L10 (C-suite): Kinalys suggests one from the name; check it and correct it here &mdash; your choice is kept.</div>
       {canEdit && (
         <div style={{ display: 'flex', gap: '8px', marginBottom: '16px', maxWidth: '480px' }}>
           <input aria-label="New designation" style={input} value={name} maxLength={120} placeholder="New designation" onChange={(e) => setName(e.target.value)} />
@@ -363,11 +364,11 @@ function Designations({ data, canEdit, run }: { data: any; canEdit: boolean; run
               <td style={td}>
                 {canEdit ? (
                   <select aria-label={`Level of ${d.name}`} style={{ ...input, width: 'auto' }} value={d.level ?? ''}
-                    onChange={(e) => { const v = Number(e.target.value); if (v) run(() => updateDesignation(d.id, { level: v }), 'Level saved.') }}>
+                    onChange={(e) => { if (e.target.value === '') return; const v = Number(e.target.value); run(() => updateDesignation(d.id, { level: v }), 'Level saved.') }}>
                     {d.level == null && <option value="">Choose a level</option>}
                     {LEVELS.map(([n, l]) => <option key={n} value={n}>L{n} &middot; {l}</option>)}
                   </select>
-                ) : (d.level ? `L${d.level}` : '\u2014')}
+                ) : (d.level != null ? `L${d.level}` : '\u2014')}
                 {d.level != null && !d.level_confirmed && <div style={{ fontSize: '11px', color: 'var(--k-text-muted)' }}>Suggested &mdash; check it</div>}
                 {d.level == null && <div style={{ fontSize: '11px', color: 'var(--k-warning-text)' }}>Not ranked yet</div>}
               </td>

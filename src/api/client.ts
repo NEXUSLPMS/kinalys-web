@@ -756,6 +756,13 @@ export async function createPktQuestion(data: Record<string, any>) {
   return response.data
 }
 
+// W74 bulk upload: commit=false checks every row and writes nothing; commit=true adds
+// the valid rows to the bank (a process, a course, or neither = the general bank).
+export async function bulkPktQuestions(bank: { process_id?: string | null; course_id?: string | null }, rows: any[], commit: boolean) {
+  const response = await apiClient.post('/pkt/questions/bulk', { commit, process_id: bank.process_id ?? null, course_id: bank.course_id ?? null, rows })
+  return response.data as { rows: { sheet: string; row: number; ok: boolean; errors: string[] }[]; valid: number; invalid: number; created: number; by_type: Record<string, number> }
+}
+
 export async function deletePktQuestion(id: string) {
   const response = await apiClient.delete(`/pkt/questions/${id}`)
   return response.data
@@ -771,7 +778,9 @@ export async function openPktTest(testId: string) {
   return response.data
 }
 
-export async function submitPktTest(data: { test_id: string; answers: { question_id: string; selected_option: string }[]; time_taken_seconds: number }) {
+// One answer per question: selected_option (MCQ), blanks (fill in), or matches (matching; left = index).
+export type PktAnswer = { question_id: string; selected_option?: string; blanks?: string[]; matches?: { left: number; right: string }[] }
+export async function submitPktTest(data: { test_id: string; answers: PktAnswer[]; time_taken_seconds: number }) {
   const response = await apiClient.post('/pkt/submit', data)
   return response.data
 }

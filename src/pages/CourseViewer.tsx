@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { getCourseSections, completeCourseSection } from '../api/client'
+import BlockView from '../components/course/BlockView'
 import ScormPlayer, { ScormPlayerHandle } from '../components/ScormPlayer'
 
 interface Section {
@@ -194,8 +195,8 @@ export default function CourseViewer({ courseId, courseTitle, enrollmentId, onBa
                   />
                 </div>
               ) : (
-                <div style={{ fontSize: '14px', color: 'var(--k-text-secondary)', lineHeight: 1.85, whiteSpace: 'pre-wrap', marginBottom: '40px', maxWidth: '720px' }}>
-                  {currentSection.content}
+                <div style={{ marginBottom: '40px', maxWidth: '720px' }}>
+                  <BlockView courseId={courseId} block={currentSection as any} />
                 </div>
               )}
 

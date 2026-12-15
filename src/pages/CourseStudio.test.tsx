@@ -8,7 +8,9 @@ jest.mock('../api/client', () => ({
   getStudioCategories: jest.fn(() => Promise.resolve({ categories: [] })),
   createStudioCourse: jest.fn(),
   updateStudioCourse: jest.fn(),
-  publishStudioCourse: jest.fn(),
+  submitStudioCourse: jest.fn(),
+  withdrawStudioCourse: jest.fn(),
+  newStudioVersion: jest.fn(),
   uploadScormPackage: jest.fn(),
   getLmsCourses: jest.fn(),
   enrollCourse: jest.fn(),
@@ -21,12 +23,47 @@ beforeEach(() => {
   (createStudioCourse as jest.Mock).mockResolvedValue({ course: { ...draft, id: 'c2', title: 'New' } })
 })
 
-test('a draft without content cannot be published; packages go on drafts', async () => {
+test('a draft without content cannot be sent for approval; content and packages go on drafts', async () => {
   render(<CourseStudio />)
   await screen.findByText('Fire Safety')
   expect(screen.getByText('Draft')).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: '5. Publish' })).toBeDisabled()
-  expect(screen.getByText('2. Add SCORM package (.zip)')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Send for approval' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Content' })).toBeInTheDocument()
+  expect(screen.getByText('Add SCORM package (.zip)')).toBeInTheDocument()
+})
+
+test('W2 states: waiting (no edits, withdraw), sent back (the note shown), live (new version), replaced (hidden)', async () => {
+  const api = require('../api/client')
+  api.getStudioCourses.mockResolvedValue({ courses: [
+    { ...draft, id: 'r', title: 'In review course', status: 'in_review', section_count: 2, review_approver_name: 'Asha Rao', review_stage: 'ld_head' },
+    { ...draft, id: 'b', title: 'Returned course', status: 'draft', section_count: 2, returned_reason: 'Update the 2027 rate card slide.', returned_by_name: 'Asha Rao' },
+    { ...draft, id: 'l', title: 'Live course', status: 'published', section_count: 2, version_no: 2 },
+    { ...draft, id: 'o', title: 'Old version', status: 'retired', section_count: 2 },
+  ] })
+  api.withdrawStudioCourse.mockResolvedValue({ ok: true })
+  api.newStudioVersion.mockResolvedValue({ course: { ...draft, id: 'l2', version_no: 3 } })
+  render(<CourseStudio />)
+  await screen.findByText('In review course')
+  expect(screen.getByText(/Waiting for Asha Rao \(L&D\)/)).toBeInTheDocument()
+  expect(screen.getByText(/Update the 2027 rate card slide\./)).toBeInTheDocument()
+  expect(screen.getByText('Version 2')).toBeInTheDocument()
+  expect(screen.queryByText('Old version')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Withdraw to change it' }))
+  await waitFor(() => expect(api.withdrawStudioCourse).toHaveBeenCalledWith('r'))
+  await screen.findByText(/is a draft again/)
+  fireEvent.click(screen.getByRole('button', { name: 'New version' }))
+  await waitFor(() => expect(api.newStudioVersion).toHaveBeenCalledWith('l'))
+})
+
+test('sending for approval confirms Mandatory, then says who decides', async () => {
+  const api = require('../api/client')
+  api.getStudioCourses.mockResolvedValue({ courses: [{ ...draft, section_count: 1 }] })
+  api.submitStudioCourse.mockResolvedValue({ course: { ...draft, status: 'in_review' }, published: false })
+  render(<CourseStudio />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Send for approval' }))
+  expect(screen.getByText('Send for approval as optional?')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Yes, send' }))
+  expect(await screen.findByText(/was sent for approval/)).toBeInTheDocument()
 })
 
 test('the author must choose Mandatory or Optional before a draft is created', async () => {

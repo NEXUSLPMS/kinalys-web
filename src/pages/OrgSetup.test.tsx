@@ -230,3 +230,20 @@ test('band proposals: renders nothing for someone with nothing to do', async () 
   await waitFor(() => expect(getOrgSetup).toHaveBeenCalled())
   expect(container).toBeEmptyDOMElement()
 })
+
+test('designations: each shows its level (suggested or ranked); the admin sets it on the L1..L10 ladder', async () => {
+  (getOrgSetup as jest.Mock).mockResolvedValue(setup({ designations: [
+    { id: 'g1', name: 'Sr. Manager - L&D', is_active: true, member_count: 1, level: 6, level_confirmed: false },
+    { id: 'g2', name: 'Learning Partner', is_active: true, member_count: 2, level: null, level_confirmed: false },
+  ] }))
+  const api = require('../api/client')
+  api.updateDesignation.mockResolvedValue({})
+  render(<OrgSetup mode="settings" />)
+  fireEvent.click(await screen.findByRole('button', { name: /Designations/ }))
+  expect(await screen.findByLabelText('Level of Sr. Manager - L&D')).toHaveValue('6')
+  expect(screen.getByText(/Suggested/)).toBeInTheDocument()
+  expect(screen.getByText('Not ranked yet')).toBeInTheDocument()
+  expect(screen.getAllByRole('option', { name: /L0 . Intern/ }).length).toBe(2)
+  fireEvent.change(screen.getByLabelText('Level of Learning Partner'), { target: { value: '0' } })
+  await waitFor(() => expect(api.updateDesignation).toHaveBeenCalledWith('g2', { level: 0 }))
+})

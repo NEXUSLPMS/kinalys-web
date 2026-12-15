@@ -329,13 +329,24 @@ function Industries({ data, canEdit, run }: { data: any; canEdit: boolean; run: 
   )
 }
 
+// The standard seniority ladder (Sanmeet, 15 Dec). Kinalys suggests a level from each
+// designation's name (Org Setup, team upload, HRIS); the admin's choice here wins and
+// is never overwritten. Used, for example, to find who approves courses in L&D when
+// no Head of L&D is named.
+export const LEVELS: [number, string][] = [
+  [10, 'C-suite (CEO, CFO, COO, CHRO)'], [9, 'SVP / EVP'], [8, 'Senior Director / VP'], [7, 'Director / Fellow'],
+  [6, 'Senior Manager / Senior Principal'], [5, 'Manager / Principal Specialist'], [4, 'Team Lead / Supervisor / Lead'],
+  [3, 'Senior Analyst / Specialist II'], [2, 'Analyst / Specialist / Engineer I'], [1, 'Associate / Junior / Trainee / Agent'],
+  [0, 'Intern'],
+]
+
 function Designations({ data, canEdit, run }: { data: any; canEdit: boolean; run: (fn: () => Promise<any>, ok?: string) => Promise<void> }) {
   const [name, setName] = useState('')
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null)
   return (
     <div style={card}>
       <div style={{ fontSize: '14px', fontWeight: 700, marginBottom: '6px' }}>Designations</div>
-      <div style={{ fontSize: '12px', color: 'var(--k-text-muted)', marginBottom: '12px' }}>Job titles (e.g. Team Leader, Associate). Mandatory KPIs can be set per designation.</div>
+      <div style={{ fontSize: '12px', color: 'var(--k-text-muted)', marginBottom: '12px' }}>Job titles (e.g. Team Leader, Associate). Mandatory KPIs can be set per designation. Each has a seniority level from L0 (intern) and L1 (entry) to L10 (C-suite): Kinalys suggests one from the name; check it and correct it here &mdash; your choice is kept.</div>
       {canEdit && (
         <div style={{ display: 'flex', gap: '8px', marginBottom: '16px', maxWidth: '480px' }}>
           <input aria-label="New designation" style={input} value={name} maxLength={120} placeholder="New designation" onChange={(e) => setName(e.target.value)} />
@@ -343,13 +354,24 @@ function Designations({ data, canEdit, run }: { data: any; canEdit: boolean; run
         </div>
       )}
       <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-        <thead><tr><th style={th}>Designation</th><th style={th}>People</th><th style={th}></th></tr></thead>
+        <thead><tr><th style={th}>Designation</th><th style={th}>Level</th><th style={th}>People</th><th style={th}></th></tr></thead>
         <tbody>
           {data.designations.map((d: any) => (
             <tr key={d.id} style={{ opacity: d.is_active ? 1 : 0.55 }}>
               <td style={td}>{renaming && renaming.id === d.id
                 ? <input aria-label="Designation name" style={input} value={renaming.name} onChange={(e) => setRenaming({ id: d.id, name: e.target.value })} />
                 : <><strong>{d.name}</strong>{!d.is_active && ' (inactive)'}</>}</td>
+              <td style={td}>
+                {canEdit ? (
+                  <select aria-label={`Level of ${d.name}`} style={{ ...input, width: 'auto' }} value={d.level ?? ''}
+                    onChange={(e) => { if (e.target.value === '') return; const v = Number(e.target.value); run(() => updateDesignation(d.id, { level: v }), 'Level saved.') }}>
+                    {d.level == null && <option value="">Choose a level</option>}
+                    {LEVELS.map(([n, l]) => <option key={n} value={n}>L{n} &middot; {l}</option>)}
+                  </select>
+                ) : (d.level != null ? `L${d.level}` : '\u2014')}
+                {d.level != null && !d.level_confirmed && <div style={{ fontSize: '11px', color: 'var(--k-text-muted)' }}>Suggested &mdash; check it</div>}
+                {d.level == null && <div style={{ fontSize: '11px', color: 'var(--k-warning-text)' }}>Not ranked yet</div>}
+              </td>
               <td style={td}>{d.member_count}</td>
               <td style={td}>{canEdit && (renaming && renaming.id === d.id
                 ? <span style={{ display: 'flex', gap: '6px' }}>

@@ -640,20 +640,21 @@ export default function UserManagement() {
                   )
                 })()}
                 {(() => {
-                  // Course Studio access: normally through a learning department
-                  // (Learning & Development / Training & Development); this tick is the
-                  // exception for named people outside it, e.g. an HR admin or the super admin.
+                  // Course Studio access: normally through the learning department
+                  // (Learning & Development / Training & Development); this tick marks a
+                  // trainer embedded in a business team (W2). Their courses go to their
+                  // reporting manager, then the Head of L&D.
                   const dept = departments.find((d: any) => d.id === editForm.department_id)
                   const viaDept = !!dept?.is_learning_team
                   return (
                     <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', marginTop: '12px', fontSize: '13px', color: 'var(--k-text-primary)', cursor: 'pointer' }}>
                       <input type="checkbox" checked={!!editForm.is_learning_team} onChange={e => setEditForm(prev => ({ ...prev, is_learning_team: e.target.checked }))} style={{ marginTop: '3px' }} />
                       <span>
-                        Also allow course authoring (Course Studio)
+                        Trainer (can author courses)
                         <span style={{ display: 'block', fontSize: '12px', color: 'var(--k-text-muted)' }}>
                           {viaDept
                             ? <>Not needed: {dept.name} is a learning department, so this person already creates courses and uploads SCORM packages.</>
-                            : <>For people outside your Learning &amp; Development / Training &amp; Development department, e.g. an HR admin or the super admin. Everyone in a learning department has access already.</>}
+                            : <>For a trainer in a business team (for example the sales training team). Their courses go to their reporting manager, then to the Head of L&amp;D for approval. Everyone in the learning department can author already.</>}
                         </span>
                       </span>
                     </label>

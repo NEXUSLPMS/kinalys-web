@@ -22,7 +22,7 @@ test('editing a super admin shows the real role and sends only what changed', as
   render(<UserManagement />)
   fireEvent.click(await screen.findByText(/Edit/))
   expect((screen.getByDisplayValue('super admin') as HTMLSelectElement).value).toBe('super_admin')
-  expect(screen.getByText(/e.g. an HR admin or the super admin/)).toBeTruthy()
+  expect(screen.getByText(/a trainer in a business team/)).toBeTruthy()
   fireEvent.click(screen.getByRole('checkbox'))
   fireEvent.click(screen.getByText(/Save Changes/))
   await waitFor(() => expect(client.updateManagedUser).toHaveBeenCalledWith('u1', { is_learning_team: true }))

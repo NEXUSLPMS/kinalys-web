@@ -12,6 +12,7 @@ import BandProposals from './components/BandProposals'
 import ReopenRequests from './components/ReopenRequests'
 import BlendUnlocks from './components/BlendUnlocks'
 import KpiApprovals from './components/KpiApprovals'
+import CourseApprovals from './components/CourseApprovals'
 import AccountSettings from './pages/AccountSettings'
 import ImportUsers from './pages/ImportUsers'
 import BalancedScorecard from './pages/BalancedScorecard'
@@ -630,6 +631,7 @@ function Dashboard() {
             )}
             {profile?.id && <BandProposals myUserId={profile.id} />}
             {profile?.id && <KpiApprovals />}
+            {profile?.id && <CourseApprovals />}
             {profile?.id && <ReopenRequests />}
             {profile?.id && <BlendUnlocks />}
 

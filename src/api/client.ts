@@ -621,8 +621,10 @@ export async function uploadScormPackage(courseId: string, file: File, onProgres
   return response.data
 }
 
-// Course Studio (W1): the learning team (L&D / T&D) authors courses as drafts,
-// adds content, sets Mandatory, then publishes. The API enforces membership.
+// Course Studio (W1, W2): the learning team (L&D / T&D) and named trainers author
+// courses as drafts out of blocks, then send them for approval (W2). The API
+// enforces membership and who approves.
+export type StudioStatus = 'draft' | 'in_review' | 'published' | 'retired'
 export interface StudioCourse {
   id: string
   title: string
@@ -631,7 +633,17 @@ export interface StudioCourse {
   difficulty: 'beginner' | 'intermediate' | 'advanced'
   duration_hours: number
   is_mandatory: boolean
-  status: 'draft' | 'published'
+  status: StudioStatus
+  thumbnail_emoji?: string | null
+  version_no?: number
+  version_of?: string | null
+  open_version_id?: string | null
+  review_stage?: 'manager' | 'ld_head' | null
+  review_approver_name?: string | null
+  review_since?: string | null
+  returned_reason?: string | null
+  returned_by_name?: string | null
+  returned_at?: string | null
   created_by_name?: string | null
   section_count?: number
   package_count?: number
@@ -639,7 +651,31 @@ export interface StudioCourse {
   updated_at?: string
   published_at?: string | null
 }
-export type StudioCourseInput = Partial<Pick<StudioCourse, 'title' | 'description' | 'category' | 'difficulty' | 'duration_hours' | 'is_mandatory'>>
+export type StudioCourseInput = Partial<Pick<StudioCourse, 'title' | 'description' | 'category' | 'difficulty' | 'duration_hours' | 'is_mandatory' | 'thumbnail_emoji'>>
+
+// One block of a course.
+export interface CourseBlock {
+  id: string
+  title: string
+  content: string
+  section_order: number
+  section_type: 'text' | 'video' | 'file' | 'scorm'
+  duration_minutes?: number | null
+  scorm_package_id?: string | null
+  file_name?: string | null
+  file_mime?: string | null
+  file_bytes?: number | null
+}
+export interface CourseReviewStep {
+  submission: number
+  step: number
+  stage: 'manager' | 'ld_head'
+  status: 'pending' | 'approved' | 'returned' | 'withdrawn' | 'superseded'
+  reason: string | null
+  created_at?: string
+  decided_at: string | null
+  approver_name: string | null
+}
 
 export async function getStudioCategories() {
   const response = await apiClient.get('/lms/studio/categories')
@@ -661,9 +697,98 @@ export async function updateStudioCourse(id: string, body: StudioCourseInput) {
   return response.data as { course: StudioCourse }
 }
 
-export async function publishStudioCourse(id: string) {
-  const response = await apiClient.post(`/lms/studio/courses/${id}/publish`)
+// Send a draft for approval; published at once only where nobody else must approve.
+export async function submitStudioCourse(id: string) {
+  const response = await apiClient.post(`/lms/studio/courses/${id}/submit`)
+  return response.data as { course: StudioCourse; published: boolean }
+}
+
+export async function withdrawStudioCourse(id: string) {
+  const response = await apiClient.post(`/lms/studio/courses/${id}/withdraw`)
+  return response.data as { ok: true }
+}
+
+export async function newStudioVersion(id: string) {
+  const response = await apiClient.post(`/lms/studio/courses/${id}/versions`)
   return response.data as { course: StudioCourse }
+}
+
+export async function getStudioBlocks(courseId: string) {
+  const response = await apiClient.get(`/lms/studio/courses/${courseId}/sections`)
+  return response.data as { course: StudioCourse; sections: CourseBlock[]; reviews: CourseReviewStep[] }
+}
+
+export async function addStudioBlock(courseId: string, body: { section_type: 'text' | 'video'; title: string; content: string; duration_minutes?: number | null }) {
+  const response = await apiClient.post(`/lms/studio/courses/${courseId}/sections`, body)
+  return response.data as { section: CourseBlock }
+}
+
+export async function updateStudioBlock(courseId: string, sectionId: string, body: { title?: string; content?: string; duration_minutes?: number | null }) {
+  const response = await apiClient.put(`/lms/studio/courses/${courseId}/sections/${sectionId}`, body)
+  return response.data as { section: CourseBlock }
+}
+
+export async function removeStudioBlock(courseId: string, sectionId: string) {
+  const response = await apiClient.delete(`/lms/studio/courses/${courseId}/sections/${sectionId}`)
+  return response.data
+}
+
+export async function reorderStudioBlocks(courseId: string, ids: string[]) {
+  const response = await apiClient.put(`/lms/studio/courses/${courseId}/sections/order`, { ids })
+  return response.data
+}
+
+export async function uploadStudioFile(courseId: string, file: File, onProgress?: (pct: number) => void) {
+  const form = new FormData()
+  form.append('file', file)
+  const response = await apiClient.post(`/lms/studio/courses/${courseId}/sections/file`, form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 10 * 60 * 1000,
+    onUploadProgress: (e) => { if (onProgress && e.total) onProgress(Math.round((e.loaded / e.total) * 100)) },
+  })
+  return response.data as { section: CourseBlock }
+}
+
+// A file block's file, fetched with the user's token (an <a href> would not carry it).
+export async function getBlockFile(courseId: string, sectionId: string) {
+  const response = await apiClient.get(`/lms/courses/${courseId}/sections/${sectionId}/file`, { responseType: 'blob', timeout: 10 * 60 * 1000 })
+  return response.data as Blob
+}
+
+// Course approvals (W2): what is waiting for me, wherever I sit in the organisation.
+export interface CourseReviewItem {
+  id: string
+  course_id: string
+  stage: 'manager' | 'ld_head'
+  step: number
+  title: string
+  version_no: number
+  thumbnail_emoji: string | null
+  author_name: string | null
+  section_count: number
+  waiting_days: number
+  created_at: string
+}
+export async function getCourseReviews() {
+  const response = await apiClient.get('/lms/course-reviews')
+  return response.data as { reviews: CourseReviewItem[] }
+}
+export async function getCourseReview(id: string) {
+  const response = await apiClient.get(`/lms/course-reviews/${id}`)
+  return response.data as {
+    review: { id: string; course_id: string; stage: 'manager' | 'ld_head'; step: number; author_name: string | null; created_at: string }
+    course: StudioCourse & { version_of?: string | null }
+    sections: CourseBlock[]
+    history: CourseReviewStep[]
+  }
+}
+export async function approveCourseReview(id: string) {
+  const response = await apiClient.post(`/lms/course-reviews/${id}/approve`)
+  return response.data as { published: boolean; next_approver_id: string | null }
+}
+export async function returnCourseReview(id: string, reason: string) {
+  const response = await apiClient.post(`/lms/course-reviews/${id}/return`, { reason })
+  return response.data as { ok: true }
 }
 
 // Learning team: play a SCORM module before publishing. Nothing is saved.

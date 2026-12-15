@@ -1,22 +1,34 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  getStudioCourses, getStudioCategories, createStudioCourse, updateStudioCourse, publishStudioCourse, uploadScormPackage, getCourseSections,
-  StudioCourse, StudioCourseInput,
+  getStudioCourses, getStudioCategories, createStudioCourse, updateStudioCourse, submitStudioCourse, withdrawStudioCourse, newStudioVersion,
+  uploadScormPackage, getCourseSections, StudioCourse, StudioCourseInput,
 } from '../api/client'
+import BlockEditor from '../components/course/BlockEditor'
+import BlockView from '../components/course/BlockView'
 import ScormPlayer, { ScormPlayerHandle, PreviewReport } from '../components/ScormPlayer'
 import CourseAssessmentPanel from '../components/pkt/CourseAssessmentPanel'
 
-// Course Studio (W1). For the learning team (L&D / T&D) only -- the API checks
-// membership on every call. A course starts as a DRAFT (learners never see it),
-// gets content (a SCORM package), has Mandatory set by its author, and is then
-// published. W2 will put an approval step in front of Publish. Before that,
-// the learning team can PREVIEW every module exactly as learners will see it
-// (nothing is saved) and check that it reports completion.
+// Course Studio (W1, W2). For the learning team (L&D / T&D) and named trainers --
+// the API checks on every call. A course starts as a DRAFT (learners never see it),
+// gets content blocks (text, video, files, SCORM packages), has Mandatory set by its
+// author, and is SENT FOR APPROVAL: the author's manager and/or the Head of L&D, as
+// the organisation set it up. Approved, it goes live. A live course changes through
+// a NEW VERSION, approved the same way; learners finish the version they started.
+// Before sending, the author can PREVIEW every block exactly as learners will see it.
 
 const CATEGORY_SUGGESTIONS = ['Operations', 'Performance', 'Customer Service', 'Quality', 'Analytics', 'Management', 'Strategy', 'HR', 'Soft Skills', 'Compliance']
 const MAX_PACKAGE_BYTES = 500 * 1024 * 1024
 
+// The course icons (the API accepts these only).
+export const COURSE_ICONS = [
+  '\u{1F4D8}', '\u{1F4D7}', '\u{1F4D9}', '\u{1F4D5}', '\u{1F393}', '\u{1F4BC}', '\u{1F4CA}', '\u{1F4C8}',
+  '\u{1F6E1}\u{FE0F}', '\u{1F9EF}', '\u{1F4DE}', '\u{1F4AC}', '\u{1F9E0}', '\u{1F91D}', '\u{2696}\u{FE0F}', '\u{1F4BB}',
+  '\u{1F3AF}', '\u{2B50}', '\u{1F3C6}', '\u{1F6A6}',
+]
+const STAGE_LABEL = { manager: 'reporting manager', ld_head: 'L&D' } as const
+
 type Form = {
+  icon: string
   title: string
   description: string
   category: string
@@ -24,7 +36,7 @@ type Form = {
   duration_hours: string
   is_mandatory: '' | 'yes' | 'no'
 }
-const EMPTY: Form = { title: '', description: '', category: '', difficulty: 'beginner', duration_hours: '1', is_mandatory: '' }
+const EMPTY: Form = { icon: COURSE_ICONS[0], title: '', description: '', category: '', difficulty: 'beginner', duration_hours: '1', is_mandatory: '' }
 
 const input: React.CSSProperties = {
   width: '100%', fontSize: '13px', padding: '8px 12px', borderRadius: 'var(--k-radius-md)',
@@ -93,7 +105,7 @@ function CoursePreview({ course, onClose }: { course: StudioCourse; onClose: () 
                   style={{ textAlign: 'left', padding: '8px 10px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-default)', background: i === active ? 'var(--k-brand-faint)' : 'var(--k-bg-surface)', color: 'var(--k-text-primary)', fontSize: '12px', fontFamily: 'var(--k-font-sans)', cursor: 'pointer' }}>
                   <div style={{ fontWeight: 600 }}>{i + 1}. {x.title}</div>
                   <div style={{ fontSize: '11px', color: r ? (r.wouldComplete ? 'var(--k-success-text)' : 'var(--k-warning-text)') : 'var(--k-text-muted)' }}>
-                    {x.section_type !== 'scorm' ? 'Text section' : r ? (r.wouldComplete ? 'Reported completion' : 'Not complete yet') : 'Not played yet'}
+                    {x.section_type !== 'scorm' ? ({ text: 'Text', video: 'Video', file: 'File' } as Record<string, string>)[x.section_type] || 'Text' : r ? (r.wouldComplete ? 'Reported completion' : 'Not complete yet') : 'Not played yet'}
                   </div>
                 </button>
               )
@@ -123,7 +135,7 @@ function CoursePreview({ course, onClose }: { course: StudioCourse; onClose: () 
                 </div>
               </>
             ) : (
-              <div className="k-card" style={{ padding: '20px', fontSize: '13px', color: 'var(--k-text-primary)', whiteSpace: 'pre-wrap', lineHeight: 1.7 }}>{sec.content}</div>
+              <div className="k-card" style={{ padding: '20px' }}><BlockView courseId={course.id} block={sec} /></div>
             )}
           </div>
         </div>
@@ -141,8 +153,9 @@ export default function CourseStudio() {
   const [form, setForm] = useState<Form>(EMPTY)
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState<{ id: string; pct: number } | null>(null)
-  const [confirmPublish, setConfirmPublish] = useState<string | null>(null)
-  const [publishing, setPublishing] = useState<string | null>(null)
+  const [confirmSubmit, setConfirmSubmit] = useState<string | null>(null)
+  const [acting, setActing] = useState<string | null>(null)
+  const [blocksOf, setBlocksOf] = useState<StudioCourse | null>(null)
   const [previewing, setPreviewing] = useState<StudioCourse | null>(null)
   const [assessing, setAssessing] = useState<StudioCourse | null>(null)
   const [orgCategories, setOrgCategories] = useState<string[]>([])
@@ -169,6 +182,7 @@ export default function CourseStudio() {
   }
   function startEdit(c: StudioCourse) {
     setForm({
+      icon: c.thumbnail_emoji && COURSE_ICONS.includes(c.thumbnail_emoji) ? c.thumbnail_emoji : COURSE_ICONS[0],
       title: c.title, description: c.description || '', category: c.category || '', difficulty: c.difficulty || 'beginner',
       duration_hours: String(c.duration_hours ?? 1), is_mandatory: c.is_mandatory ? 'yes' : 'no',
     })
@@ -182,15 +196,17 @@ export default function CourseStudio() {
     if (!form.is_mandatory) { setError('Choose whether the course is mandatory or optional.'); return }
     const hours = Number(form.duration_hours)
     if (!(hours >= 0.1 && hours <= 9999.9)) { setError('Duration must be between 0.1 and 9999.9 hours.'); return }
-    const body: StudioCourseInput = {
+    const editingLive = courses.find(c => c.id === editing)?.status === 'published'
+    // A live course: only Mandatory changes here; everything else through a new version.
+    const body: StudioCourseInput = editingLive ? { is_mandatory: form.is_mandatory === 'yes' } : {
       title, description: form.description.trim() || null, category: form.category.trim() || null,
-      difficulty: form.difficulty, duration_hours: hours, is_mandatory: form.is_mandatory === 'yes',
+      difficulty: form.difficulty, duration_hours: hours, is_mandatory: form.is_mandatory === 'yes', thumbnail_emoji: form.icon,
     }
     setSaving(true); setError(null)
     try {
       if (editing === 'new') {
         const r = await createStudioCourse({ ...body, title, is_mandatory: form.is_mandatory === 'yes' })
-        setNotice(`Draft "${r.course.title}" created. Add its SCORM package next, then publish it.`)
+        setNotice(`Draft "${r.course.title}" created. Add its content next, then send it for approval.`)
       } else if (editing) {
         const r = await updateStudioCourse(editing, body)
         setNotice(`Saved "${r.course.title}".`)
@@ -222,20 +238,35 @@ export default function CourseStudio() {
     }
   }
 
-  async function publish(c: StudioCourse) {
-    if (publishing) return
-    setPublishing(c.id); setError(null); setNotice(null)
+  async function act(c: StudioCourse, fn: () => Promise<string>) {
+    if (acting) return
+    setActing(c.id); setError(null); setNotice(null)
     try {
-      await publishStudioCourse(c.id)
-      setNotice(`"${c.title}" is published. Learners can now find it in the Course Catalog.`)
-      setConfirmPublish(null)
+      setNotice(await fn())
+      setConfirmSubmit(null)
       await load()
     } catch (e: any) {
-      setError(errText(e, 'Could not publish the course.'))
+      setError(errText(e, 'That did not work. Try again.'))
     } finally {
-      setPublishing(null)
+      setActing(null)
     }
   }
+  const submit = (c: StudioCourse) => act(c, async () => {
+    const r = await submitStudioCourse(c.id)
+    return r.published
+      ? `"${c.title}" is live. Learners can now find it in the Course Catalog.`
+      : `"${c.title}" was sent for approval. You will be told when it is approved or sent back.`
+  })
+  const withdraw = (c: StudioCourse) => act(c, async () => {
+    await withdrawStudioCourse(c.id)
+    return `"${c.title}" is a draft again. Make your changes and send it again.`
+  })
+  const startVersion = (c: StudioCourse) => act(c, async () => {
+    const r = await newStudioVersion(c.id)
+    return `Version ${r.course.version_no} of "${c.title}" is a draft. The live course keeps running until the new version is approved.`
+  })
+
+  const liveEdit = !!editing && editing !== 'new' && courses.find(c => c.id === editing)?.status === 'published'
 
   // The organisation's own categories first-class; the starter list fills gaps.
   const categoryOptions = Array.from(new Map([...orgCategories, ...CATEGORY_SUGGESTIONS]
@@ -248,7 +279,7 @@ export default function CourseStudio() {
         <div style={{ marginBottom: '24px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '16px' }}>
           <div>
             <div className="k-page-title">Course Studio</div>
-            <div className="k-page-sub">Create your organisation&rsquo;s courses. Drafts stay hidden from learners until you publish them.</div>
+            <div className="k-page-sub">Create your organisation&rsquo;s courses. Drafts stay hidden from learners until they are approved.</div>
           </div>
           {!editing && <button type="button" onClick={startNew} style={btn(true)}>New course</button>}
         </div>
@@ -271,6 +302,12 @@ export default function CourseStudio() {
           </div>
         )}
 
+        {blocksOf && (
+          <div style={{ background: 'var(--k-bg-surface)', border: '1px solid var(--k-border-default)', borderRadius: 'var(--k-radius-lg)', padding: '20px', marginBottom: '24px' }}>
+            <BlockEditor courseId={blocksOf.id} courseTitle={blocksOf.title} onClose={() => { setBlocksOf(null); load() }} />
+          </div>
+        )}
+
         {previewing && (
           <div style={{ background: 'var(--k-bg-surface)', border: '1px solid var(--k-border-default)', borderRadius: 'var(--k-radius-lg)', padding: '20px', marginBottom: '24px' }}>
             <CoursePreview course={previewing} onClose={() => setPreviewing(null)} />
@@ -281,6 +318,24 @@ export default function CourseStudio() {
           <div style={{ background: 'var(--k-bg-surface)', border: '1px solid var(--k-border-default)', borderRadius: 'var(--k-radius-lg)', padding: '20px', marginBottom: '24px', maxWidth: '720px' }}>
             <div style={{ fontSize: '15px', fontWeight: 700, color: 'var(--k-text-primary)', marginBottom: '16px' }}>
               {editing === 'new' ? 'New course (draft)' : 'Course details'}
+            </div>
+            {liveEdit && (
+              <div style={{ fontSize: '12px', color: 'var(--k-text-secondary)', marginBottom: '14px' }}>
+                This course is live: only Mandatory can change here. Start a new version to change anything else.
+              </div>
+            )}
+            <fieldset disabled={liveEdit} style={{ border: 'none', padding: 0, margin: 0 }}>
+            <div style={{ marginBottom: '14px' }}>
+              <div style={label} id="cs-icon-label">Icon</div>
+              <div role="radiogroup" aria-labelledby="cs-icon-label" style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                {COURSE_ICONS.map(ic => (
+                  <button key={ic} type="button" role="radio" aria-checked={form.icon === ic} aria-label={`Icon ${ic}`} onClick={() => setForm({ ...form, icon: ic })}
+                    style={{ fontSize: '20px', width: '38px', height: '38px', borderRadius: 'var(--k-radius-md)', cursor: 'pointer',
+                      border: form.icon === ic ? '2px solid var(--k-brand-primary)' : '1px solid var(--k-border-default)', background: form.icon === ic ? 'var(--k-brand-faint)' : 'var(--k-bg-surface)' }}>
+                    {ic}
+                  </button>
+                ))}
+              </div>
             </div>
             <div style={{ marginBottom: '14px' }}>
               <label htmlFor="cs-title" style={label}>Title</label>
@@ -321,6 +376,7 @@ export default function CourseStudio() {
                 <input id="cs-hours" type="number" min={0.1} max={9999.9} step={0.1} style={input} value={form.duration_hours} onChange={e => setForm({ ...form, duration_hours: e.target.value })} />
               </div>
             </div>
+            </fieldset>
             <fieldset style={{ border: 'none', padding: 0, margin: '0 0 18px' }}>
               <legend style={label}>Is this course mandatory for learners?</legend>
               <div style={{ display: 'flex', gap: '20px', fontSize: '13px', color: 'var(--k-text-primary)' }}>
@@ -343,64 +399,87 @@ export default function CourseStudio() {
           <div style={{ fontSize: '14px', color: 'var(--k-text-muted)' }}>Loading courses&hellip;</div>
         ) : courses.length === 0 && !error ? (
           <div style={{ textAlign: 'center', padding: '48px', color: 'var(--k-text-muted)', fontSize: '14px' }}>
-            No courses yet. Start with <strong>New course</strong>, then add its SCORM package.
+            No courses yet. Start with <strong>New course</strong>, then add its content.
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            {courses.map(c => {
+            {courses.filter(c => c.status !== 'retired').map(c => {
               const isDraft = c.status === 'draft'
+              const inReview = c.status === 'in_review'
+              const live = c.status === 'published'
               const sections = c.section_count ?? 0
               const busy = uploading?.id === c.id
+              const v = (c.version_no ?? 1) > 1 ? c.version_no : null
               return (
-                <div key={c.id} style={{ background: 'var(--k-bg-surface)', border: '1px solid var(--k-border-default)', borderRadius: 'var(--k-radius-lg)', padding: '16px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
+                <div key={c.id} style={{ background: 'var(--k-bg-surface)', border: '1px solid var(--k-border-default)', borderRadius: 'var(--k-radius-lg)', padding: '16px 18px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', marginBottom: '4px' }}>
+                      <span aria-hidden="true" style={{ fontSize: '18px' }}>{c.thumbnail_emoji || COURSE_ICONS[0]}</span>
                       <span style={{ fontSize: '14px', fontWeight: 700, color: 'var(--k-text-primary)' }}>{c.title}</span>
-                      {isDraft
-                        ? <span style={badge('var(--k-warning-text)', 'var(--k-warning-bg)')}>Draft</span>
-                        : <span style={badge('var(--k-success-text)', 'var(--k-success-bg)')}>Published</span>}
+                      {v && <span style={badge('var(--k-text-secondary)', 'var(--k-bg-page)')}>Version {v}</span>}
+                      {isDraft && <span style={badge('var(--k-warning-text)', 'var(--k-warning-bg)')}>Draft</span>}
+                      {inReview && <span style={badge('var(--k-info-text, var(--k-brand-primary))', 'var(--k-brand-faint)')}>Waiting for approval</span>}
+                      {live && <span style={badge('var(--k-success-text)', 'var(--k-success-bg)')}>Live</span>}
                       {c.is_mandatory
                         ? <span style={badge('var(--k-danger-text)', 'var(--k-danger-bg)')}>Mandatory</span>
                         : <span style={badge('var(--k-text-muted)', 'var(--k-bg-page)')}>Optional</span>}
                     </div>
                     <div style={{ fontSize: '12px', color: 'var(--k-text-muted)' }}>
-                      {sections} module{sections === 1 ? '' : 's'}
+                      {sections} block{sections === 1 ? '' : 's'}
                       {c.category ? <> &middot; {c.category}</> : null}
                       {' '}&middot; {c.duration_hours} hrs
-                      {!isDraft && <> &middot; {c.enrollment_count ?? 0} enrolled</>}
+                      {live && <> &middot; {c.enrollment_count ?? 0} enrolled</>}
                       {c.created_by_name ? <> &middot; created by {c.created_by_name}</> : null}
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-                    <button type="button" onClick={() => startEdit(c)} disabled={!!editing} style={btn(false, !!editing)}>1. Details</button>
+                    {!inReview && <button type="button" onClick={() => startEdit(c)} disabled={!!editing} style={btn(false, !!editing)}>Details</button>}
+                    {isDraft && <button type="button" onClick={() => { setError(null); setNotice(null); setBlocksOf(c) }} disabled={blocksOf?.id === c.id} style={btn(false, blocksOf?.id === c.id)}>Content</button>}
                     {isDraft && (
                       <label style={{ ...btn(false, !!uploading), display: 'inline-block' }}>
-                        {busy ? `Uploading\u2026 ${uploading?.pct}%` : '2. Add SCORM package (.zip)'}
+                        {busy ? `Uploading\u2026 ${uploading?.pct}%` : 'Add SCORM package (.zip)'}
                         <input type="file" accept=".zip,application/zip" disabled={!!uploading} style={{ display: 'none' }}
                           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; upload(c, f) }} />
                       </label>
                     )}
                     {sections > 0 && (
-                      <button type="button" onClick={() => { setError(null); setNotice(null); setPreviewing(c) }} disabled={previewing?.id === c.id} style={btn(false, previewing?.id === c.id)}>3. Preview</button>
+                      <button type="button" onClick={() => { setError(null); setNotice(null); setPreviewing(c) }} disabled={previewing?.id === c.id} style={btn(false, previewing?.id === c.id)}>Preview</button>
                     )}
-                    <button type="button" onClick={() => { setError(null); setNotice(null); setAssessing(c) }} disabled={assessing?.id === c.id} style={btn(false, assessing?.id === c.id)}>4. Assessment (optional)</button>
-                    {isDraft && (confirmPublish === c.id ? (
+                    {isDraft && <button type="button" onClick={() => { setError(null); setNotice(null); setAssessing(c) }} disabled={assessing?.id === c.id} style={btn(false, assessing?.id === c.id)}>Assessment (optional)</button>}
+                    {inReview && <button type="button" onClick={() => withdraw(c)} disabled={acting === c.id} style={btn(false, acting === c.id)}>Withdraw to change it</button>}
+                    {live && (c.open_version_id
+                      ? <span style={{ fontSize: '12px', color: 'var(--k-text-muted)' }}>A new version is in progress</span>
+                      : <button type="button" onClick={() => startVersion(c)} disabled={acting === c.id} style={btn(false, acting === c.id)}>New version</button>)}
+                    {isDraft && (confirmSubmit === c.id ? (
                       <>
                         <span style={{ fontSize: '12px', color: 'var(--k-text-secondary)' }}>
-                          Publish as {c.is_mandatory ? 'mandatory' : 'optional'}?
+                          Send for approval as {c.is_mandatory ? 'mandatory' : 'optional'}?
                         </span>
-                        <button type="button" onClick={() => publish(c)} disabled={publishing === c.id} style={btn(true, publishing === c.id)}>
-                          {publishing === c.id ? 'Publishing\u2026' : 'Yes, publish'}
+                        <button type="button" onClick={() => submit(c)} disabled={acting === c.id} style={btn(true, acting === c.id)}>
+                          {acting === c.id ? 'Sending\u2026' : 'Yes, send'}
                         </button>
-                        <button type="button" onClick={() => setConfirmPublish(null)} style={btn(false)}>Not yet</button>
+                        <button type="button" onClick={() => setConfirmSubmit(null)} style={btn(false)}>Not yet</button>
                       </>
                     ) : (
-                      <button type="button" onClick={() => setConfirmPublish(c.id)} disabled={sections === 0}
-                        title={sections === 0 ? 'Add content before publishing' : 'Preview it first to check every module completes'} style={btn(true, sections === 0)}>
-                        5. Publish
+                      <button type="button" onClick={() => setConfirmSubmit(c.id)} disabled={sections === 0}
+                        title={sections === 0 ? 'Add content first' : 'Preview it first to check every block'} style={btn(true, sections === 0)}>
+                        Send for approval
                       </button>
                     ))}
                   </div>
+                  </div>
+                  {inReview && (
+                    <div style={{ marginTop: '10px', fontSize: '12px', color: 'var(--k-text-secondary)' }}>
+                      Waiting for {c.review_approver_name || 'the approver'}{c.review_stage ? ` (${STAGE_LABEL[c.review_stage]})` : ''}
+                      {c.review_since ? <> since {new Date(c.review_since).toLocaleDateString()}</> : null}. It cannot be changed while it waits.
+                    </div>
+                  )}
+                  {isDraft && c.returned_reason && (
+                    <div role="note" style={{ marginTop: '10px', padding: '10px 12px', borderRadius: 'var(--k-radius-md)', background: 'var(--k-warning-bg)', border: '1px solid var(--k-warning-border, var(--k-border-default))', fontSize: '12px', color: 'var(--k-text-primary)' }}>
+                      <strong>Sent back{c.returned_by_name ? ` by ${c.returned_by_name}` : ''}:</strong> {c.returned_reason}
+                    </div>
+                  )}
                 </div>
               )
             })}

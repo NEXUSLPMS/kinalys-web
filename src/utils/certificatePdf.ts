@@ -10,6 +10,52 @@ export { longDay, certificateFileName }
 // (no personal signatory), the certificate number, and a QR code + link to the public
 // verify page. Certificates never expire, so no validity line unless one is set.
 
+// Text the PDF's built-in font (Helvetica, Latin-1) can show is written as PDF text.
+// Anything else (Devanagari, Tamil, Bengali, other scripts, accents beyond Latin-1) is
+// drawn by the browser on a canvas, which shapes it correctly with the device's fonts,
+// and placed as a 300 dpi image: jsPDF cannot shape Indic scripts even with a font.
+export function needsImage(text: string): boolean {
+  for (const ch of text) if ((ch.codePointAt(0) ?? 0) > 0xff) return true
+  return false
+}
+
+const PX_PER_MM = 300 / 25.4
+const PT_TO_MM = 0.3528
+const FONT_STACK = '"Noto Sans", "Nirmala UI", "Kohinoor Devanagari", "Tamil MN", "Mangal", "Latha", "Segoe UI", Arial, sans-serif'
+
+interface TextOpts { size: number; bold?: boolean; color: string; align?: 'left' | 'center' | 'right'; maxWidth: number }
+
+/** Draw one line at baseline y; returns false if the canvas is unavailable. */
+function drawAsImage(doc: jsPDF, text: string, x: number, y: number, o: TextOpts): boolean {
+  const canvas = document.createElement('canvas')
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return false
+  let px = o.size * PT_TO_MM * PX_PER_MM
+  const font = () => `${o.bold ? 'bold ' : ''}${px}px ${FONT_STACK}`
+  ctx.font = font()
+  const maxPx = o.maxWidth * PX_PER_MM
+  // Shrink to fit one line (never below 60% of the size).
+  let w = ctx.measureText(text).width
+  if (w > maxPx) { px = Math.max(px * 0.6, px * (maxPx / w)); ctx.font = font(); w = Math.min(ctx.measureText(text).width, maxPx) }
+  const h = px * 1.45
+  canvas.width = Math.max(1, Math.ceil(w + px * 0.2))
+  canvas.height = Math.ceil(h)
+  ctx.font = font()
+  ctx.fillStyle = o.color
+  ctx.textBaseline = 'alphabetic'
+  ctx.fillText(text, px * 0.1, px * 1.05, maxPx)
+  const wMm = canvas.width / PX_PER_MM, hMm = canvas.height / PX_PER_MM
+  const left = o.align === 'center' ? x - wMm / 2 : o.align === 'right' ? x - wMm : x
+  doc.addImage(canvas.toDataURL('image/png'), 'PNG', left, y - (px * 1.05) / PX_PER_MM, wMm, hMm)
+  return true
+}
+
+function drawText(doc: jsPDF, text: string, x: number, y: number, o: TextOpts): void {
+  if (needsImage(text) && drawAsImage(doc, text, x, y, o)) return
+  doc.setFont('helvetica', o.bold ? 'bold' : 'normal'); doc.setFontSize(o.size); doc.setTextColor(o.color)
+  doc.text(text, x, y, { align: o.align ?? 'left', maxWidth: o.maxWidth })
+}
+
 export async function buildCertificatePdf(d: CertificateDocument): Promise<jsPDF> {
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' })
   const W = 297, H = 210, cx = W / 2
@@ -30,29 +76,35 @@ export async function buildCertificatePdf(d: CertificateDocument): Promise<jsPDF
     doc.addImage(src, d.logo.mime === 'image/png' ? 'PNG' : 'JPEG', cx - w / 2, y, w, h)
     y += h + 10
   } else {
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(18); doc.setTextColor(ink)
-    doc.text(d.organisation, cx, y + 8, { align: 'center' })
+    drawText(doc, d.organisation, cx, y + 8, { size: 18, bold: true, color: ink, align: 'center', maxWidth: W - 60 })
     y += 20
   }
 
   doc.setFont('helvetica', 'normal'); doc.setFontSize(13); doc.setTextColor(accent)
-  doc.setCharSpace(2.2)
-  doc.text('CERTIFICATE OF COMPLETION', cx, y + 4, { align: 'center' })
+  // jsPDF's centring ignores letter spacing, so centre by the spaced width.
+  const heading = 'CERTIFICATE OF COMPLETION', spacing = 2.2
+  const headingW = doc.getTextWidth(heading) + spacing * (heading.length - 1)
+  doc.setCharSpace(spacing)
+  doc.text(heading, cx - headingW / 2, y + 4)
   doc.setCharSpace(0)
 
   doc.setFontSize(11); doc.setTextColor(muted)
   doc.text('This certifies that', cx, y + 18, { align: 'center' })
 
-  doc.setFont('helvetica', 'bold'); doc.setFontSize(28); doc.setTextColor(ink)
-  doc.text(d.holder_name, cx, y + 32, { align: 'center', maxWidth: W - 60 })
+  drawText(doc, d.holder_name, cx, y + 32, { size: 28, bold: true, color: ink, align: 'center', maxWidth: W - 60 })
 
   doc.setFont('helvetica', 'normal'); doc.setFontSize(11); doc.setTextColor(muted)
   doc.text('has successfully completed', cx, y + 44, { align: 'center' })
 
-  doc.setFont('helvetica', 'bold'); doc.setFontSize(18); doc.setTextColor(ink)
-  const titleLines = doc.splitTextToSize(d.course_title, W - 80) as string[]
-  doc.text(titleLines.slice(0, 2), cx, y + 56, { align: 'center' })
-  let after = y + 56 + (Math.min(titleLines.length, 2) - 1) * 8
+  let after = y + 56
+  if (needsImage(d.course_title)) {
+    drawText(doc, d.course_title, cx, y + 56, { size: 18, bold: true, color: ink, align: 'center', maxWidth: W - 80 })
+  } else {
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(18); doc.setTextColor(ink)
+    const titleLines = doc.splitTextToSize(d.course_title, W - 80) as string[]
+    doc.text(titleLines.slice(0, 2), cx, y + 56, { align: 'center' })
+    after = y + 56 + (Math.min(titleLines.length, 2) - 1) * 8
+  }
   if (d.duration_hours) {
     doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(muted)
     const hrs = Number(d.duration_hours)
@@ -63,8 +115,7 @@ export async function buildCertificatePdf(d: CertificateDocument): Promise<jsPDF
   const fy = H - 46
   doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(muted)
   doc.text('Issued by', 26, fy)
-  doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(ink)
-  doc.text(d.organisation, 26, fy + 6, { maxWidth: 150 })
+  drawText(doc, d.organisation, 26, fy + 6, { size: 12, bold: true, color: ink, align: 'left', maxWidth: 150 })
   doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(muted)
   doc.text(`Date of issue: ${longDay(d.issued_on)}`, 26, fy + 14)
   if (d.valid_until) doc.text(`Valid until: ${longDay(d.valid_until)}`, 26, fy + 20)

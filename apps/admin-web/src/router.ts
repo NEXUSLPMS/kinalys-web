@@ -12,6 +12,7 @@ export type Route =
   | { name: 'tenant-user'; id: string; userId: string }
   | { name: 'audit'; query: Record<string, string> }
   | { name: 'errors'; query: Record<string, string> }
+  | { name: 'maintenance' }
   | { name: 'not-found' }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -21,6 +22,7 @@ export function parse(hash: string): Route {
   const path = rawPath || '/tenants'
   if (path === '/audit') return { name: 'audit', query: Object.fromEntries(new URLSearchParams(rawQuery)) }
   if (path === '/errors') return { name: 'errors', query: Object.fromEntries(new URLSearchParams(rawQuery)) }
+  if (path === '/maintenance') return { name: 'maintenance' }
   if (path === '/' || path === '/tenants') return { name: 'tenants' }
   if (path === '/tenants/new') return { name: 'tenant-new' }
   const m = path.match(/^\/tenants\/([^/]+)$/)

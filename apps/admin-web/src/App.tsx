@@ -11,6 +11,7 @@ import ErrorLookup from './views/ErrorLookup'
 import CyclesFlags from './views/CyclesFlags'
 import LearningAi from './views/LearningAi'
 import UserDetail from './views/UserDetail'
+import Maintenance from './views/Maintenance'
 
 // Kinalys MCP — Cycle 0 shell. Proves the full chain end to end:
 // staff login (kinalys-staff + role + MFA via the Auth0 Action) → MCP token →
@@ -23,7 +24,7 @@ function Shell({ children, email, onSignOut, nav }: { children: ReactNode; email
       <header className="mcp-top">
         <img src="/kinalys-logo-white.png" alt="Kinalys" className="mcp-logo" />
         <span className="mcp-badge">MCP · Staff only</span>
-        {nav && <nav className="mcp-nav"><a href="#/tenants">Tenants</a><a href="#/audit">Audit</a><a href="#/errors">Errors</a></nav>}
+        {nav && <nav className="mcp-nav"><a href="#/tenants">Tenants</a><a href="#/audit">Audit</a><a href="#/errors">Errors</a><a href="#/maintenance">Maintenance</a></nav>}
         <span className="mcp-spacer" />
         {email && <span className="mcp-user">{email}</span>}
         {onSignOut && <button className="mcp-btn mcp-btn-ghost" onClick={onSignOut}>Sign out</button>}
@@ -136,6 +137,7 @@ function Routed() {
     case 'tenant-user': return <UserDetail tenantId={route.id} userId={route.userId} />
     case 'audit': return <AuditLog query={route.query} />
     case 'errors': return <ErrorLookup query={route.query} />
+    case 'maintenance': return <Maintenance />
     default:
       return <Card title="Page not found"><p><a href="#/tenants">Go to tenants</a></p></Card>
   }

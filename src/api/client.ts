@@ -1401,3 +1401,17 @@ export async function decideReopen(id: string, decision: 'approve' | 'reject', r
   const response = await apiClient.post(`/reopen-requests/${id}/decide`, decision === 'reject' ? { decision, reason } : { decision })
   return response.data
 }
+
+// W53 planned maintenance: windows affecting the caller's organisation (banner).
+export interface MaintenanceNotice {
+  id: string
+  starts_at: string
+  ends_at: string
+  kind: 'database' | 'server' | 'release'
+  short_notice: boolean
+  in_progress: boolean
+}
+export async function getUpcomingMaintenance(): Promise<MaintenanceNotice[]> {
+  const response = await apiClient.get('/maintenance/upcoming')
+  return response.data?.windows ?? []
+}

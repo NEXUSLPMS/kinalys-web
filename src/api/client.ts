@@ -1168,7 +1168,8 @@ export async function getTeamMemberRecommendations(userId: string) {
   return response.data
 }
 
-export async function confirmPipClosure(flagId: string, data: { approved: boolean; hr_notes: string }) {
+// W19: approving an "extended" outcome restarts the PIP to new_end_date (YYYY-MM-DD).
+export async function confirmPipClosure(flagId: string, data: { approved: boolean; hr_notes: string; new_end_date?: string }) {
   const response = await apiClient.put(`/flags/${flagId}/confirm-closure`, data)
   return response.data
 }

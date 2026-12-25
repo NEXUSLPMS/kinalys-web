@@ -85,6 +85,8 @@ export default function HrFlagsInbox({ onNavigate }: { onNavigate?: (nav: string
   const [successMsg, setSuccessMsg] = useState('')
   const [actionError, setActionError] = useState('')
   const [closureNotes, setClosureNotes] = useState('')
+  // W19: an extended PIP restarts to this end date.
+  const [newEndDate, setNewEndDate] = useState('')
   const [activeTile, setActiveTile] = useState<TileKey | null>(null)
 
   useEffect(() => { load() }, [])
@@ -106,6 +108,7 @@ export default function HrFlagsInbox({ onNavigate }: { onNavigate?: (nav: string
 
   function resetPanel() {
     setSelectedFlag(null)
+    setNewEndDate('')
     setAction(null)
     setHrComment('')
     setDelegateTo('')
@@ -453,6 +456,13 @@ export default function HrFlagsInbox({ onNavigate }: { onNavigate?: (nav: string
                     placeholder="Document your review of this closure recommendation..."
                     rows={3}
                     style={{ width: '100%', fontSize: '12px', padding: '8px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-input)', background: 'var(--k-bg-input)', color: 'var(--k-text-primary)', fontFamily: 'var(--k-font-sans)', resize: 'vertical', boxSizing: 'border-box', marginBottom: '10px' }} />
+                  {selectedFlag.final_outcome === 'extended' && (
+                    <div style={{ marginBottom: '10px' }}>
+                      <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--k-text-muted)', marginBottom: '4px' }}>NEW END DATE (APPROVING RESTARTS THE PIP)</div>
+                      <input type="date" value={newEndDate} min={todayISO()} onChange={e => setNewEndDate(e.target.value)}
+                        style={{ fontSize: '12px', padding: '6px 8px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-input)', background: 'var(--k-bg-input)', color: 'var(--k-text-primary)' }} />
+                    </div>
+                  )}
                   {actionError && <div style={{ fontSize: '12px', color: 'var(--k-danger-text)', marginBottom: '8px' }}>{actionError}</div>}
                   <div style={{ display: 'flex', gap: '8px' }}>
                     <button onClick={async () => {
@@ -472,10 +482,12 @@ export default function HrFlagsInbox({ onNavigate }: { onNavigate?: (nav: string
                     </button>
                     <button onClick={async () => {
                       if (closureNotes.trim().length < 10) { setActionError('Please add closure notes of at least 10 characters.'); return }
+                      const extending = selectedFlag.final_outcome === 'extended'
+                      if (extending && !newEndDate) { setActionError('Choose the new end date for the extended PIP.'); return }
                       setProcessing(true)
                       try {
-                        await confirmPipClosure(selectedFlag.id, { approved: true, hr_notes: closureNotes })
-                        setSuccessMsg(`PIP closure approved as ${selectedFlag.final_outcome}.`)
+                        await confirmPipClosure(selectedFlag.id, { approved: true, hr_notes: closureNotes, ...(extending ? { new_end_date: newEndDate } : {}) })
+                        setSuccessMsg(extending ? `PIP extended to ${newEndDate}.` : `PIP closure approved as ${selectedFlag.final_outcome}.`)
                         resetPanel()
                         await load()
                       } catch (err: any) {
@@ -512,9 +524,37 @@ export default function HrFlagsInbox({ onNavigate }: { onNavigate?: (nav: string
                       : selectedFlag.status === 'extended' ? 'PIP extended'
                       : 'Under HR review'}
                   </div>
-                  {selectedFlag.hr_confirmed_at && (
+                  {selectedFlag.hr_confirmed_at && selectedFlag.status !== 'extended' && (
                     <div style={{ fontSize: '12px', color: 'var(--k-text-secondary)', marginTop: '4px' }}>
                       HR conversation confirmed. No further action required at this stage.
+                    </div>
+                  )}
+                  {selectedFlag.status === 'extended' && (
+                    <div style={{ marginTop: '10px' }}>
+                      <div style={{ fontSize: '12px', color: 'var(--k-text-secondary)', marginBottom: '8px' }}>
+                        Restart this PIP with a new end date. It returns to active and the manager continues check-ins.
+                      </div>
+                      <input type="date" value={newEndDate} min={todayISO()} onChange={e => setNewEndDate(e.target.value)}
+                        style={{ fontSize: '12px', padding: '6px 8px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-input)', background: 'var(--k-bg-input)', color: 'var(--k-text-primary)', marginRight: '8px' }} />
+                      <input value={closureNotes} onChange={e => setClosureNotes(e.target.value)} placeholder="HR note (at least 10 characters)"
+                        style={{ fontSize: '12px', padding: '6px 8px', borderRadius: 'var(--k-radius-md)', border: '1px solid var(--k-border-input)', background: 'var(--k-bg-input)', color: 'var(--k-text-primary)', width: '220px', marginRight: '8px' }} />
+                      <button disabled={processing} onClick={async () => {
+                        if (!newEndDate) { setActionError('Choose the new end date.'); return }
+                        if (closureNotes.trim().length < 10) { setActionError('Please add a note of at least 10 characters.'); return }
+                        setProcessing(true)
+                        try {
+                          await confirmPipClosure(selectedFlag.id, { approved: true, hr_notes: closureNotes, new_end_date: newEndDate })
+                          setSuccessMsg(`PIP restarted until ${newEndDate}.`)
+                          resetPanel()
+                          await load()
+                        } catch (err: any) {
+                          setActionError(err.response?.data?.message || 'Failed.')
+                        } finally { setProcessing(false) }
+                      }}
+                        style={{ padding: '7px 14px', background: 'var(--k-warning-text)', border: 'none', borderRadius: 'var(--k-radius-md)', fontSize: '12px', fontWeight: 700, cursor: 'pointer', fontFamily: 'var(--k-font-sans)', color: 'white' }}>
+                        Restart PIP
+                      </button>
+                      {actionError && <div style={{ fontSize: '12px', color: 'var(--k-danger-text)', marginTop: '8px' }}>{actionError}</div>}
                     </div>
                   )}
                 </div>

@@ -64,7 +64,7 @@ interface UserProfile {
   learningHoursTarget: number | null
   // Learning team (L&D / T&D): sees Course Studio. Display only; the API re-checks.
   isLearningTeam?: boolean
-  tenant: { id: string; name: string; plan: string; timeZone?: string }
+  tenant: { id: string; name: string; plan: string; timeZone?: string; aiCoachingEnabled?: boolean }
   // W54: personal display zone (null = follow the org) and the zone dates use.
   timeZone?: string | null
   effectiveTimeZone?: string
@@ -405,7 +405,7 @@ function Dashboard() {
             {canSee('pip_checkins') && <button type="button" className={`k-nav-item ${activeNav === 'pip_checkins' ? 'active' : ''}`} onClick={() => setActiveNav('pip_checkins')}>PIP Check-ins</button>}
             {canSee('exec') && <button type="button" className={`k-nav-item ${activeNav === 'exec' ? 'active' : ''}`} onClick={() => setActiveNav('exec')}>Exec Dashboard</button>}
             {canSee('scorecard') && <button type="button" className={`k-nav-item ${activeNav === 'scorecard' ? 'active' : ''}`} onClick={() => setActiveNav('scorecard')}>My Scorecard</button>}
-            {canSee('ai') && <button type="button" className={`k-nav-item ${activeNav === 'ai' ? 'active' : ''}`} onClick={() => setActiveNav('ai')}>AI Coaching</button>}
+            {canSee('ai') && profile?.tenant?.aiCoachingEnabled !== false && <button type="button" className={`k-nav-item ${activeNav === 'ai' ? 'active' : ''}`} onClick={() => setActiveNav('ai')}>AI Coaching</button>}
             {canSee('recommendations') && <button type="button" className={`k-nav-item ${activeNav === 'recommendations' ? 'active' : ''}`} onClick={() => setActiveNav('recommendations')}>AI Recommendations</button>}
             {canSee('copc') && <button type="button" className={`k-nav-item ${activeNav === 'copc' ? 'active' : ''}`} onClick={() => setActiveNav('copc')}>COPC Scorecard</button>}
             {canSee('copcreport') && <button type="button" className={`k-nav-item ${activeNav === 'copcreport' ? 'active' : ''}`} onClick={() => setActiveNav('copcreport')}>COPC Report</button>}

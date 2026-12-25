@@ -574,6 +574,61 @@ export async function enrollCourse(courseId: string) {
   return response.data
 }
 
+// W4 certificates: the data the PDF is drawn from (own certificates only).
+export interface CertificateDocument {
+  certificate_number: string
+  verify_code: string
+  verify_url: string
+  holder_name: string
+  course_title: string
+  duration_hours: number | null
+  organisation: string
+  issued_on: string
+  valid_until: string | null
+  logo: { mime: 'image/png' | 'image/jpeg'; data: string } | null
+}
+export async function getCertificateDocument(id: string) {
+  const response = await apiClient.get(`/lms/certifications/${id}/document`)
+  return response.data as CertificateDocument
+}
+
+// Public certificate check (no login): what the verify page shows.
+export interface CertificateCheck {
+  status: 'valid' | 'expired'
+  holder_name: string
+  course_title: string
+  organisation: string
+  issued_on: string
+  valid_until: string | null
+}
+export async function verifyCertificate(code: string): Promise<CertificateCheck | null> {
+  const r = await fetch(`${API_URL}/public/certificates/${encodeURIComponent(code)}`, { headers: { Accept: 'application/json' } })
+  if (r.status === 404) return null
+  if (!r.ok) throw new Error(`verify_failed_${r.status}`)
+  return r.json()
+}
+
+// The organisation's logo (W4): super admin / HR admin.
+export async function getTenantLogo(): Promise<Blob | null> {
+  try {
+    const response = await apiClient.get('/tenant/logo', { responseType: 'blob' })
+    return response.data as Blob
+  } catch (e: any) {
+    if (e?.response?.status === 404) return null
+    throw e
+  }
+}
+export async function uploadTenantLogo(file: File) {
+  const form = new FormData()
+  form.append('file', file)
+  const response = await apiClient.put('/tenant/logo', form, { headers: { 'Content-Type': 'multipart/form-data' } })
+  return response.data as { ok: true; mime: string; bytes: number }
+}
+export async function deleteTenantLogo() {
+  const response = await apiClient.delete('/tenant/logo')
+  return response.data as { ok: true }
+}
+
 export async function getLmsCertifications() {
   const response = await apiClient.get('/lms/certifications')
   return response.data

@@ -1,12 +1,22 @@
 import { fmtDate } from '../utils/dates'
 import { useState, useEffect } from 'react'
-import { getLmsCertifications, getLmsStats } from '../api/client'
+import { getLmsCertifications, getLmsStats, getCertificateDocument } from '../api/client'
+import { downloadCertificatePdf } from '../utils/certificatePdf'
 
 export default function Certifications() {
   const [certifications, setCertifications] = useState<any[]>([])
   const [stats, setStats] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [downloading, setDownloading] = useState<string | null>(null)
+
+  async function download(id: string) {
+    if (downloading) return
+    setDownloading(id); setError(null)
+    try { await downloadCertificatePdf(await getCertificateDocument(id)) }
+    catch (e: any) { setError(e?.response?.data?.message || 'Could not create the certificate PDF. Try again.') }
+    finally { setDownloading(null) }
+  }
 
   useEffect(() => { loadData() }, []) // eslint-disable-line
 
@@ -83,9 +93,13 @@ export default function Certifications() {
                   <div style={{ fontSize: '10px', letterSpacing: '1px', textTransform: 'uppercase', opacity: 0.8, marginBottom: '4px' }}>Certificate of Completion</div>
                   <div style={{ fontSize: '12px', fontWeight: 700, fontFamily: 'monospace' }}>{cert.certificate_number}</div>
                 </div>
-                <div style={{ fontSize: '11px', color: 'var(--k-text-muted)' }}>
+                <div style={{ fontSize: '11px', color: 'var(--k-text-muted)', marginBottom: '12px' }}>
                   Issued {fmtDate(cert.issued_at, { day: 'numeric', month: 'long', year: 'numeric' })}
                 </div>
+                <button type="button" className="k-btn k-btn-primary" style={{ fontSize: '12px' }} disabled={downloading === cert.id}
+                  aria-label={`Download certificate for ${cert.title}`} onClick={() => download(cert.id)}>
+                  {downloading === cert.id ? 'Preparing\u2026' : 'Download PDF'}
+                </button>
               </div>
             ))}
           </div>

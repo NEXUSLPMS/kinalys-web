@@ -5,6 +5,7 @@ import { KinalysThemeProvider } from './contexts/KinalysTheme'
 import './index.css'
 import './styles/kinalys.css'
 import App from './App'
+import VerifyCertificate, { codeFromPath } from './pages/VerifyCertificate'
 
 const root = ReactDOM.createRoot(
   document.getElementById('root') as HTMLElement
@@ -19,7 +20,16 @@ const AUTH0_DOMAIN = process.env.REACT_APP_AUTH0_DOMAIN
 const AUTH0_CLIENT_ID = process.env.REACT_APP_AUTH0_CLIENT_ID
 const AUTH0_AUDIENCE = process.env.REACT_APP_AUTH0_AUDIENCE
 
-if (!AUTH0_DOMAIN || !AUTH0_CLIENT_ID || !AUTH0_AUDIENCE) {
+// W4: the public certificate check needs no login and never starts Auth0.
+const verifyCode = codeFromPath(window.location.pathname)
+
+if (verifyCode) {
+  root.render(
+    <React.StrictMode>
+      <VerifyCertificate code={verifyCode} />
+    </React.StrictMode>
+  )
+} else if (!AUTH0_DOMAIN || !AUTH0_CLIENT_ID || !AUTH0_AUDIENCE) {
   root.render(
     <div style={{ padding: 40, fontFamily: 'monospace', color: '#dc2626' }}>
       <h1>Configuration Error</h1>

@@ -1,4 +1,5 @@
 import TimezoneSettings from '../components/TimezoneSettings'
+import LogoSettings from '../components/LogoSettings'
 import LearningTeamSettings from '../components/LearningTeamSettings'
 import { fmtDateTime, fmtDay } from '../utils/dates'
 import { useState, useEffect } from 'react'
@@ -67,7 +68,7 @@ export default function Organisation() {
   const [saved, setSaved] = useState(false)
   const [savedMessage, setSavedMessage] = useState('Saved')
   const [error, setError] = useState<string | null>(null)
-  const [activeTab, setActiveTab] = useState<'modules' | 'methodology' | 'hris' | 'features' | 'timezone' | 'learning'>('modules')
+  const [activeTab, setActiveTab] = useState<'modules' | 'methodology' | 'hris' | 'features' | 'timezone' | 'learning' | 'logo'>('modules')
   const [syncing, setSyncing] = useState(false)
   const [syncResult, setSyncResult] = useState<any>(null)
   const [syncHistory, setSyncHistory] = useState<any[]>([])
@@ -154,7 +155,8 @@ export default function Organisation() {
             ['features', 'Features'],
             ['timezone', 'Timezone'],
             ['learning', 'Course authoring'],
-          ] as ['modules' | 'methodology' | 'hris' | 'features' | 'timezone' | 'learning', string][]).map(([tab, label]) => (
+            ['logo', 'Logo'],
+          ] as ['modules' | 'methodology' | 'hris' | 'features' | 'timezone' | 'learning' | 'logo', string][]).map(([tab, label]) => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
@@ -208,6 +210,7 @@ export default function Organisation() {
 
         {activeTab === 'timezone' && <TimezoneSettings />}
         {activeTab === 'learning' && <LearningTeamSettings />}
+        {activeTab === 'logo' && <LogoSettings />}
 
         {activeTab === 'methodology' && (
           <div>

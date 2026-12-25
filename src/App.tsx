@@ -316,7 +316,9 @@ function Dashboard() {
   }
 
   return (
-    <div className="k-shell">
+    // Banners (view-as, maintenance, timezone) sit above the grid so they span the full width;
+    // inside the k-shell grid they fell into its first column and pushed the rows down.
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>
 
       {/* A4c / D87: persistent read-only view-as banner */}
       {isViewAs && (
@@ -340,6 +342,8 @@ function Dashboard() {
           onChanged={(tz) => setProfile(p => p ? { ...p, timeZone: tz, effectiveTimeZone: tz ?? p.tenant.timeZone ?? 'UTC' } : p)}
         />
       )}
+
+      <div className="k-shell" style={{ flex: 1, minHeight: 0, height: 'auto' }}>
 
       {/* Topbar */}
       <header className="k-topbar">
@@ -920,6 +924,7 @@ function Dashboard() {
         )}
         </ErrorBoundary>
       </main>
+    </div>
     </div>
   )
 }

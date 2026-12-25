@@ -59,7 +59,7 @@ export default function AICoaching() {
    } catch (err: any) {
       console.error('AI Coach error:', err)
       console.error('Response:', err.response?.data)
-      setError(`Could not connect: ${err.response?.data?.message || 'please try again.'}`)
+      setError(err.response?.data?.error === 'ai_coaching_off' ? err.response.data.message : `Could not connect: ${err.response?.data?.message || 'please try again.'}`)
     } finally {
       setLoading(false)
     }

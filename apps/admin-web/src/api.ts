@@ -297,3 +297,21 @@ export interface TenantAiUsageResponse {
   months: Array<{ month_key: string; tokens_used: number }>
   notes: string[]; recommendations_note: string
 }
+
+// W53 planned maintenance (apps/admin /maintenance)
+export type MaintenanceKind = 'database' | 'server' | 'release'
+export interface MaintenanceWindow {
+  id: string
+  starts_at: string
+  ends_at: string
+  kind: MaintenanceKind
+  tenant_ids: string[] | null
+  tenants?: { id: string; name: string }[]
+  status: 'scheduled' | 'cancelled'
+  state: 'scheduled' | 'in_progress' | 'ended' | 'cancelled'
+  short_notice: boolean
+  note: string | null
+  created_at: string
+  created_by_email?: string
+}
+export interface MaintenanceListResponse { windows: MaintenanceWindow[]; notice_hours: number }

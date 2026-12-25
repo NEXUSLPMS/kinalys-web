@@ -1,4 +1,5 @@
 import TimezonePrompt from './components/TimezonePrompt'
+import MaintenanceBanner from './components/MaintenanceBanner'
 import { fmtDateTime, fmtDay, setTenantTimeZone } from './utils/dates'
 import { useAuth0 } from '@auth0/auth0-react'
 import { useEffect, useState } from 'react'
@@ -326,6 +327,9 @@ function Dashboard() {
           </button>
         </div>
       )}
+
+      {/* W53: planned maintenance notice for this organisation */}
+      {profile?.id && <MaintenanceBanner userId={profile.id} />}
 
       {/* W54: offer this device's timezone when it differs (never during view-as) */}
       {!isViewAs && profile?.effectiveTimeZone && (

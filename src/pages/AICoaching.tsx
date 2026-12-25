@@ -7,7 +7,34 @@ interface Message {
   content: string
 }
 
-export default function AICoaching() {
+// W22 (Sanmeet, 25 Dec): the menu item stays for everyone. When the organisation has AI
+// Coaching off, the page says so: employees are asked to contact their HR admin; HR
+// admins / super admins get a button to Organisation (Features tab).
+export function AICoachingOff({ canEnable, onOpenSettings }: { canEnable: boolean; onOpenSettings?: () => void }) {
+  return (
+    <div className="k-page">
+      <div className="k-card" style={{ maxWidth: '560px', margin: '48px auto', padding: '32px', textAlign: 'center' }}>
+        <div style={{ fontSize: '36px', marginBottom: '12px' }}>{'\u{1F916}'}</div>
+        <h2 style={{ margin: '0 0 8px' }}>AI Coaching is switched off</h2>
+        <p style={{ color: 'var(--k-text-secondary)', margin: '0 0 20px' }}>
+          {canEnable
+            ? 'Your organisation has AI Coaching switched off. You can switch it on in Organisation, under the Features tab.'
+            : 'Your organisation has AI Coaching switched off. Ask your HR admin to switch it on.'}
+        </p>
+        {canEnable && onOpenSettings && (
+          <button type="button" className="k-btn k-btn-primary" onClick={onOpenSettings}>Open Organisation settings</button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export default function AICoaching({ enabled = true, canEnable = false, onOpenSettings }: { enabled?: boolean; canEnable?: boolean; onOpenSettings?: () => void }) {
+  if (!enabled) return <AICoachingOff canEnable={canEnable} onOpenSettings={onOpenSettings} />
+  return <AICoachingChat />
+}
+
+function AICoachingChat() {
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)

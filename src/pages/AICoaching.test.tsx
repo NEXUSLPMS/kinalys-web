@@ -22,7 +22,7 @@ jest.mock('../api/client', () => ({
 
 test('reads the current setting when the page opens: switched on after sign-in shows the coach, not the off page', async () => {
   const { getMyProfile } = require('../api/client')
-  getMyProfile.mockResolvedValue({ tenant: { aiCoachingEnabled: true } })
+  getMyProfile.mockResolvedValue({ user: { tenant: { aiCoachingEnabled: true } } }) // real /users/me shape
   const AICoaching = require('./AICoaching').default
   render(<AICoaching enabled={false} canEnable />)
   expect(await screen.findByText(/AI Coaching$/)).toBeInTheDocument()
@@ -31,8 +31,28 @@ test('reads the current setting when the page opens: switched on after sign-in s
 
 test('switched off after sign-in shows the off page', async () => {
   const { getMyProfile } = require('../api/client')
-  getMyProfile.mockResolvedValue({ tenant: { aiCoachingEnabled: false } })
+  getMyProfile.mockResolvedValue({ user: { tenant: { aiCoachingEnabled: false } } }) // real /users/me shape
   const AICoaching = require('./AICoaching').default
   render(<AICoaching enabled canEnable={false} />)
+  expect(await screen.findByText('AI Coaching is switched off')).toBeInTheDocument()
+})
+
+test('W88: switched off since sign-in (profile said on) -> the page shows the off screen, not the chat', async () => {
+  const { getMyProfile } = require('../api/client')
+  getMyProfile.mockResolvedValue({ user: { tenant: { aiCoachingEnabled: false } } })
+  const AICoaching = require('./AICoaching').default
+  render(<AICoaching enabled canEnable />)
+  expect(await screen.findByText('AI Coaching is switched off')).toBeInTheDocument()
+  expect(screen.queryByText(/AI Coaching$/)).toBeNull()
+})
+
+test('W88: the API refusing mid-chat (ai_coaching_off) switches the page to the off screen', async () => {
+  const client = require('../api/client')
+  client.getMyProfile.mockResolvedValue({ user: { tenant: { aiCoachingEnabled: true } } })
+  client.getMyScorecard.mockResolvedValue({ kpis: [] })
+  client.apiClient.post.mockRejectedValue({ response: { status: 403, data: { error: 'ai_coaching_off', message: 'off' } } })
+  const AICoaching = require('./AICoaching').default
+  render(<AICoaching enabled canEnable={false} />)
+  fireEvent.click(await screen.findByRole('button', { name: /start/i }))
   expect(await screen.findByText('AI Coaching is switched off')).toBeInTheDocument()
 })

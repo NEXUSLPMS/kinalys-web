@@ -30,21 +30,25 @@ export function AICoachingOff({ canEnable, onOpenSettings }: { canEnable: boolea
 }
 
 export default function AICoaching({ enabled = true, canEnable = false, onOpenSettings }: { enabled?: boolean; canEnable?: boolean; onOpenSettings?: () => void }) {
+  const [switchedOff, setSwitchedOff] = useState(false)
   // The profile loaded at sign-in can be stale (e.g. HR just switched AI Coaching on in
   // Organisation): read the organisation's current setting each time the page opens.
   const [live, setLive] = useState<boolean | null>(null)
   useEffect(() => {
     let cancelled = false
-    getMyProfile().then(p => { if (!cancelled) setLive(p?.tenant?.aiCoachingEnabled !== false) }).catch(() => { /* keep the sign-in value */ })
+    getMyProfile().then(p => {
+      // /users/me answers { user: { tenant: { aiCoachingEnabled } } } (W88: reading p.tenant was always undefined -> 'on').
+      const v = p?.user?.tenant?.aiCoachingEnabled
+      if (!cancelled && typeof v === 'boolean') setLive(v)
+    }).catch(() => { /* keep the sign-in value */ })
     return () => { cancelled = true }
   }, [])
-  if (live === null && enabled) return <AICoachingChat />
-  if (live === null) return null
-  if (!live) return <AICoachingOff canEnable={canEnable} onOpenSettings={onOpenSettings} />
-  return <AICoachingChat />
+  if (switchedOff || live === false || (live === null && !enabled)) return <AICoachingOff canEnable={canEnable} onOpenSettings={onOpenSettings} />
+  // If the API refuses mid-chat (switched off since the page opened), show the off screen.
+  return <AICoachingChat onSwitchedOff={() => setSwitchedOff(true)} />
 }
 
-function AICoachingChat() {
+function AICoachingChat({ onSwitchedOff }: { onSwitchedOff?: () => void }) {
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
@@ -94,9 +98,8 @@ function AICoachingChat() {
         { role: 'assistant', content: assistantMessage },
       ])
    } catch (err: any) {
-      console.error('AI Coach error:', err)
-      console.error('Response:', err.response?.data)
-      setError(err.response?.data?.error === 'ai_coaching_off' ? err.response.data.message : `Could not connect: ${err.response?.data?.message || 'please try again.'}`)
+      if (err.response?.data?.error === 'ai_coaching_off') { onSwitchedOff?.(); return }
+      setError(`Could not connect: ${err.response?.data?.message || 'please try again.'}`)
     } finally {
       setLoading(false)
     }
@@ -117,6 +120,7 @@ function AICoachingChat() {
       const assistantMessage = response.data.content || 'I am having trouble responding right now. Please try again.'
       setMessages(prev => [...prev, { role: 'assistant', content: assistantMessage }])
     } catch (err: any) {
+      if (err.response?.data?.error === 'ai_coaching_off') { onSwitchedOff?.(); return }
       setError('Message failed. Please try again.')
     } finally {
       setLoading(false)

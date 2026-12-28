@@ -61,7 +61,7 @@ const HRIS_OPTIONS = [
   { id: 'sap_successfactors', name: 'SAP SuccessFactors', region: 'Enterprise', logo: '🟠' },
 ]
 
-export default function Organisation() {
+export default function Organisation({ onSettingsChanged }: { onSettingsChanged?: () => void } = {}) {
   const [settings, setSettings] = useState<TenantSettings | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -93,6 +93,7 @@ export default function Organisation() {
     try {
       const data = await updateTenantSettings(updates)
       setSettings(data.settings)
+      onSettingsChanged?.() // W88: the app's profile (e.g. AI Coaching on/off) follows at once
       setSavedMessage(data.message || 'Saved')
       setSaved(true)
       setTimeout(() => setSaved(false), 4000)

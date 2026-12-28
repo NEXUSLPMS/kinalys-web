@@ -496,7 +496,7 @@ function Dashboard() {
         {activeNav === 'settings' ? (
           <AccountSettings onBack={() => setActiveNav('home')} />
         ) : activeNav === 'org' ? (
-          <Organisation />
+          <Organisation onSettingsChanged={() => { getMyProfile().then(d => { if (d?.user) setProfile(d.user) }).catch(() => {}) }} />
         ) : activeNav === 'orgsetup' && canSee('orgsetup') ? (
           <OrgSetup mode={role === 'super_admin' && setupPending ? 'wizard' : 'settings'} onNavigate={setActiveNav} onFinished={() => { setSetupPending(false); setActiveNav('home') }} />
         ) : activeNav === 'import' ? (
